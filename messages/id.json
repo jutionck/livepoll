@@ -18,119 +18,171 @@
     "genericError": "Terjadi kesalahan."
   },
   "landing": {
-    "badge": "100% Gratis • Tanpa Perlu Buat Akun",
-    "headline": "Ubah Presentasi Garing Jadi Interaktif Dalam Hitungan Detik",
-    "subheadline": "Buat polling langsung atau kuis dengan skor otomatis untuk webinar, seminar, atau kelas. Audiens cukup scan QR dari HP—tanpa unduh aplikasi, tanpa perlu akun. Login opsional hanya jika ingin menyimpan sesi.",
-    "ctaPrimary": "Buat Polling Sekarang — Gratis!",
-    "ctaSecondary": "Lihat Cara Kerjanya ↓",
-    "joinTitle": "Mau Ikut Voting?",
-    "joinDesc": "Masukkan kode sesi dari presenter Anda di bawah ini:",
-    "joinPlaceholder": "Masukkan Kode Sesi (Contoh: 7XK9B2)",
-    "joinButton": "Masuk Sesi",
-    "forParticipants": "Untuk Peserta",
-    "statsSessions": "sesi polling dibuat",
-    "statsVotes": "vote dari peserta",
-    "howItWorksTitle": "Cara Kerja",
-    "howItWorksSubtitle": "Tiga langkah sederhana untuk memulai polling interaktif",
-    "step1Title": "1. Buat Polling",
-    "step1Desc": "Tulis pertanyaan, pilih jenis jawaban (pilihan ganda / rating / kuis dengan kunci jawaban), dan atur timernya.",
-    "step2Title": "2. Tampilkan Kode / QR",
-    "step2Desc": "Tayangkan di layar presentasi. Audiens tinggal scan pakai HP mereka.",
-    "step3Title": "3. Lihat Hasil Instan",
-    "step3Desc": "Hasil voting langsung muncul secara real-time dalam grafik yang rapi — untuk kuis, papan skor ala Kahoot dengan podium tampil otomatis.",
-    "previewLabel": "Preview Screen - Langkah",
-    "whyTitle": "Mengapa Memilih LivePoll?",
-    "whySubtitle": "Kemudahan maksimal untuk presenter dan peserta",
-    "feature1Title": "Hasil Update Instan (1 Detik)",
-    "feature1Desc": "Grafik bergerak otomatis tiap ada suara masuk, tanpa perlu refresh layar.",
-    "feature2Title": "Scan & Vote Tanpa Ribet",
-    "feature2Desc": "Audiens cukup buka kamera HP dan scan QR code untuk langsung memilih.",
-    "feature3Title": "Bebas Spam & Vote Ganda",
-    "feature3Desc": "Sistem otomatis mendeteksi vote ganda per perangkat, jadi hasil tetap adil dan bisa dipercaya.",
-    "feature4Title": "Tampilan Layar Lebar & Jelas",
-    "feature4Desc": "Desain kontras tinggi yang siap ditayangkan indah di proyektor maupun Zoom.",
-    "feature5Title": "Format Polling Fleksibel",
-    "feature5Desc": "Dukung pilihan ganda, skala rating 1-5, hingga multiple choice sesuai kebutuhan.",
-    "feature6Title": "100% Tanpa Login Peserta",
-    "feature6Desc": "Peserta tak perlu isi email/password. Masuk cepat, partisipasi maksimal.",
-    "feature7Title": "Mode Kuis & Skor Otomatis",
-    "feature7Desc": "Jawaban benar dikoreksi otomatis — hingga 1000 poin per soal, makin cepat benar makin tinggi (gaya Kahoot).",
-    "feature8Title": "Podium Pemenang & Kembang Api",
-    "feature8Desc": "Juara 1-2-3 tampil berurutan di podium dengan efek perayaan, plus daftar peringkat lengkap.",
-    "feature9Title": "Login Host Opsional — Simpan Sesi",
-    "feature9Desc": "Simpan sesi ke akun agar bisa dibuka kembali kapan pun. Tanpa login tetap berfungsi.",
-    "ctaTitle": "Jangan Biarkan Presentasi Anda Sepi Penonton Lagi",
-    "ctaDesc": "Buat audiens tetap fokus dan aktif dari awal sampai akhir acara. Gratis selamanya, tanpa perlu daftar.",
-    "ctaButton": "Mulai Bikin Polling Pertama Anda",
-    "footerOpenSource": "Open Source di GitHub",
-    "footerSupport": "Dukung Developer",
-    "mockupQuestion": "Seberapa puas Anda dengan materi hari ini?",
-    "mockupOptionA": "Sangat Puas",
-    "mockupOptionB": "Cukup Puas",
-    "mockupJoinInfo": "Informasi Sesi Bergabung",
-    "mockupResults": "Hasil Polling Real-time",
-    "mockupResponses": "{n} Respon",
-    "mockupQuestionLabel": "Pertanyaan",
-    "mockupTypeLabel": "Tipe",
-    "mockupTypeSingle": "Pilihan Tunggal",
-    "mockupTimerLabel": "Timer",
-    "mockupTimer30": "30 Detik",
-    "mockupOptionsLabel": "Opsi Pilihan",
-    "mockupSessionCode": "Kode Sesi",
-    "ctaDemo": "Coba Demo Langsung",
+    "headline": "Tanya audiens, jawabannya langsung muncul di layar",
+    "subheadline": "Buat polling atau kuis untuk webinar, seminar, dan kelas. Peserta cukup scan QR dari HP, tanpa aplikasi dan tanpa akun.",
+    "ctaPrimary": "Buat polling gratis",
+    "ctaDemo": "Coba demo",
     "ctaDemoLoading": "Menyiapkan demo...",
-    "mySessions": "Sesi Saya",
-    "mySessionsEmpty": "Anda belum memiliki sesi yang tersimpan.",
-    "mySessionsOpen": "Buka",
-    "mySessionsQuestions": "pertanyaan",
-    "faqTitle": "Pertanyaan Umum (FAQ)",
-    "faqSubtitle": "Jawaban untuk pertanyaan yang paling sering diajukan",
+    "ctaDemoError": "Demo belum bisa dibuka. Coba lagi sebentar lagi.",
+    "demoQuestion": "Seberapa tertarik Anda mencoba LivePoll?",
+    "demoOptions": ["Sangat tertarik", "Lumayan", "Masih ragu"],
+    "joinTitle": "Punya kode sesi dari presenter?",
+    "joinPlaceholder": "Contoh: 7XK9B2",
+    "joinButton": "Masuk sesi",
+    "statsSessions": "sesi dibuat",
+    "statsVotes": "vote masuk",
+    "previewAlt": "Contoh layar presenter: pertanyaan, grafik hasil vote, kode QR, dan kode sesi",
+    "previewSession": "Workshop Analisis Data",
+    "previewResponses": "{n} respon",
+    "previewQuestion": "Bagian mana yang perlu dibahas lagi?",
+    "previewOptions": ["Studi kasus", "Latihan langsung", "Rumus dan perhitungan", "Sudah jelas semua"],
+    "previewSettings": "Pilihan tunggal, timer 30 detik",
+    "previewCode": "Kode sesi",
+    "previewNames": ["Rani", "Dimas", "Sari"],
+    "howItWorksTitle": "Cara kerja",
+    "howItWorksSubtitle": "Dari pertanyaan ke hasil dalam tiga langkah",
+    "step1Title": "Buat polling",
+    "step1Desc": "Tulis pertanyaan, pilih jenis jawaban, dan pasang timer kalau perlu.",
+    "step2Title": "Tampilkan QR atau kode",
+    "step2Desc": "Tayangkan di layar presentasi. Peserta scan dari HP dan langsung bisa memilih.",
+    "step3Title": "Lihat hasilnya",
+    "step3Desc": "Grafik bergerak setiap ada vote masuk. Untuk kuis, podium tiga besar muncul di akhir.",
+    "whyTitle": "Kenapa LivePoll",
+    "whySubtitle": "Mudah untuk peserta, jelas di layar, siap untuk kuis",
+    "featureGroups": [
+      {
+        "title": "Untuk peserta",
+        "items": [
+          {
+            "title": "Scan lalu pilih",
+            "desc": "Buka kamera HP, scan QR, dan langsung memilih."
+          },
+          {
+            "title": "Tanpa login",
+            "desc": "Tidak perlu email atau kata sandi. Nama boleh diisi, boleh dilewati."
+          },
+          {
+            "title": "Satu perangkat, satu vote",
+            "desc": "Vote dari perangkat yang sama dihitung sekali, jadi hasilnya tetap adil."
+          }
+        ]
+      },
+      {
+        "title": "Di layar presentasi",
+        "items": [
+          {
+            "title": "Hasil diperbarui tiap detik",
+            "desc": "Grafik bergerak sendiri setiap ada vote masuk, tanpa memuat ulang halaman."
+          },
+          {
+            "title": "Jelas dari baris belakang",
+            "desc": "Mode layar penuh dengan kontras tinggi untuk proyektor maupun Zoom."
+          },
+          {
+            "title": "Beragam jenis pertanyaan",
+            "desc": "Pilihan tunggal, pilihan ganda, rating 1–5, dan jawaban terbuka."
+          }
+        ]
+      },
+      {
+        "title": "Kuis dan akun",
+        "items": [
+          {
+            "title": "Skor otomatis",
+            "desc": "Jawaban benar bernilai hingga 1.000 poin per soal. Makin cepat, makin tinggi."
+          },
+          {
+            "title": "Podium pemenang",
+            "desc": "Juara 3, 2, lalu 1 muncul berurutan, lengkap dengan daftar peringkat."
+          },
+          {
+            "title": "Login host opsional",
+            "desc": "Simpan sesi ke akun untuk membukanya dari perangkat lain selama 24 jam."
+          }
+        ]
+      }
+    ],
+    "videoTitle": "Lihat demonya",
+    "videoSubtitle": "Video singkat cara memakai LivePoll",
+    "compareTitle": "LivePoll dan platform lain",
+    "compareSubtitle": "Dibandingkan dengan paket gratis platform polling pada umumnya",
+    "compareFeature": "Hal",
+    "compareWe": "LivePoll",
+    "compareThem": "Paket gratis platform lain",
+    "compareRows": [
+      {
+        "label": "Biaya",
+        "we": "Gratis, tanpa paket berbayar",
+        "them": "Gratis dengan batasan"
+      },
+      {
+        "label": "Batasan paket",
+        "we": "Tidak ada",
+        "them": "Umumnya jumlah peserta, jumlah polling, atau akses hasil"
+      },
+      {
+        "label": "Akun host",
+        "we": "Opsional",
+        "them": "Umumnya wajib"
+      },
+      {
+        "label": "Kode sumber",
+        "we": "Terbuka di GitHub",
+        "them": "Umumnya tertutup"
+      }
+    ],
+    "faqTitle": "Pertanyaan umum",
+    "faqSubtitle": "Yang paling sering ditanyakan sebelum acara",
     "faqItems": [
       {
         "q": "Apakah LivePoll benar-benar gratis?",
-        "a": "Ya, 100% gratis selamanya untuk penggunaan tanpa batas. Tidak ada paket berbayar atau batasan jumlah peserta."
+        "a": "Ya. Semua fitur bisa dipakai gratis dan tidak ada paket berbayar."
       },
       {
         "q": "Apakah peserta perlu membuat akun?",
-        "a": "Tidak. Peserta cukup scan QR code atau masukkan kode sesi, lalu langsung bisa voting."
+        "a": "Tidak. Peserta cukup scan QR atau masukkan kode sesi, lalu langsung bisa memilih."
       },
       {
         "q": "Bisa dipakai di proyektor atau Zoom?",
-        "a": "Bisa. Ada mode presentasi layar penuh dengan kontras tinggi yang nyaman ditayangkan di proyektor maupun screenshare."
+        "a": "Bisa. Ada mode presentasi layar penuh dengan kontras tinggi yang nyaman dibaca di proyektor maupun lewat berbagi layar."
       },
       {
         "q": "Berapa banyak peserta yang bisa ikut?",
-        "a": "Untuk MVP, stabil untuk 50-200 peserta aktif per sesi. Cocok untuk webinar, kelas, dan seminar skala menengah."
+        "a": "Tidak ada batas dari paket. LivePoll dirancang untuk sekitar 50–200 peserta aktif per sesi. Untuk acara yang lebih besar, uji coba dulu sebelum hari H."
       },
       {
-        "q": "Apakah data sesi aman?",
-        "a": "Setiap sesi dilindungi token host, vote dicegah duplikasi, dan sesi otomatis dihapus setelah 24 jam."
+        "q": "Berapa lama sesi disimpan?",
+        "a": "Sesi tersedia selama 24 jam sejak dibuat. Unduh hasilnya ke Excel sebelum itu kalau masih dibutuhkan."
+      },
+      {
+        "q": "Siapa yang bisa mengendalikan sesi?",
+        "a": "Hanya host. Panel host dilindungi token atau akun yang membuat sesi tersebut."
       }
     ],
-    "compareTitle": "LivePoll vs Platform Lain",
-    "compareSubtitle": "Perbandingan dengan platform polling lain",
-    "compareFeature": "Fitur",
-    "compareWe": "LivePoll",
-    "compareThem": "Platform Lain (free tier)",
-    "compareFree": "Gratis selamanya",
-    "compareLimits": "Batas peserta & sesi",
-    "compareAccount": "Tanpa akun peserta",
-    "compareTimer": "Timer otomatis",
-    "compareOpen": "Open source",
-    "shareTitle": "Bagikan LivePoll ke Teman Anda",
-    "shareDesc": "Bantu kami berkembang dengan membagikan LivePoll ke komunitas Anda.",
+    "shareTitle": "Bagikan LivePoll",
+    "shareDesc": "Kenal pengajar atau pembicara yang butuh ini? Kirim tautannya.",
     "shareWhatsapp": "WhatsApp",
     "shareTelegram": "Telegram",
     "shareX": "X (Twitter)",
-    "shareCopyLink": "Salin Link",
-    "shareCopied": "Link Disalin!",
+    "shareCopyLink": "Salin tautan",
+    "shareCopied": "Tautan disalin",
     "shareLinkedin": "LinkedIn",
     "shareMore": "Lainnya",
-    "testimonialTitle": "Apa Kata Pengguna?",
-    "testimonialSubtitle": "Pengalaman mereka menggunakan LivePoll",
-    "testimonialPlaceholder": "Testimoni pertama akan muncul di sini. Jadilah yang pertama mencoba!",
-    "videoTitle": "Lihat Video Demo LivePoll",
-    "videoSubtitle": "Video demo singkat cara menggunakan LivePoll"
+    "testimonialTitle": "Kata pengguna",
+    "testimonialSubtitle": "Pengalaman mereka memakai LivePoll",
+    "testimonialPlaceholder": "Testimoni pertama akan muncul di sini.",
+    "testimonialRating": "Rating {n} dari 5",
+    "testimonialMore": "Lihat semua ({n})",
+    "testimonialLess": "Tampilkan lebih sedikit",
+    "ctaTitle": "Siapkan polling untuk sesi berikutnya",
+    "ctaDesc": "Tulis satu pertanyaan, tampilkan QR-nya, dan lihat jawabannya masuk. Gratis, tanpa daftar.",
+    "ctaButton": "Buat polling gratis",
+    "footerOpenSource": "Open source di GitHub",
+    "footerSupport": "Dukung developer",
+    "mySessions": "Sesi Saya",
+    "mySessionsEmpty": "Anda belum memiliki sesi yang tersimpan.",
+    "mySessionsOpen": "Buka",
+    "mySessionsQuestions": "pertanyaan"
   },
   "join": {
     "title": "Masuk ke Sesi",
