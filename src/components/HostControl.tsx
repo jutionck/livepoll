@@ -547,7 +547,6 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
                 {t('loginToAccess')}
               </p>
               <HostAuth
-                compact
                 onAuthChange={() => {
                   setAccountToken(getAuthToken());
                   queryClient.invalidateQueries({ queryKey: ['session', code] });

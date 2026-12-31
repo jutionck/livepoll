@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { LogIn, LogOut, UserCheck, Loader2 } from 'lucide-react';
+import { LogOut, UserCheck, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { API_BASE_URL, apiFetch, getAuthToken, setAuthToken, setAuthEmail, getHostId } from '../config';
+import { btnPrimary, btnSecondarySmall, card, field, focusRing, secondaryText } from './ui';
 
 interface HostAuthProps {
-  compact?: boolean;
+  // Start as a single line with a login button instead of an open form
+  collapsible?: boolean;
   onAuthChange?: (account: { id: string; email: string } | null) => void;
 }
 
-export const HostAuth: React.FC<HostAuthProps> = ({ compact = false, onAuthChange }) => {
+export const HostAuth: React.FC<HostAuthProps> = ({ collapsible = false, onAuthChange }) => {
   const t = useTranslations('hostAuth');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,6 +20,7 @@ export const HostAuth: React.FC<HostAuthProps> = ({ compact = false, onAuthChang
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(!collapsible);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -62,7 +65,7 @@ export const HostAuth: React.FC<HostAuthProps> = ({ compact = false, onAuthChang
         body: JSON.stringify({ email: email.trim(), password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal.');
+      if (!res.ok) throw new Error(data.error || t('genericError'));
       setAuthToken(data.token);
       setAuthEmail(data.account.email);
       setAccount(data.account);
@@ -79,67 +82,86 @@ export const HostAuth: React.FC<HostAuthProps> = ({ compact = false, onAuthChang
   const logout = () => {
     setAuthEmail('');
     setAccount(null);
+    setMode('login');
+    setOpen(!collapsible);
     onAuthChange?.(null);
   };
 
+  const textButton = `text-sm font-medium ${secondaryText} hover:text-slate-900 dark:hover:text-white transition-colors rounded ${focusRing}`;
+
   if (account) {
     return (
-      <div className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 rounded-lg px-3 py-2">
-        <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 min-w-0">
-          <UserCheck size={14} className="shrink-0" />
+      <div className={`${card} flex items-center justify-between gap-4 px-4 min-h-14`}>
+        <span className="flex items-center gap-2 min-w-0 text-sm font-medium text-slate-900 dark:text-white">
+          <UserCheck size={16} strokeWidth={1.5} className="shrink-0 text-emerald-700 dark:text-emerald-400" />
           <span className="truncate">{account.email}</span>
         </span>
-        <button
-          onClick={logout}
-          className="shrink-0 flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-        >
-          <LogOut size={12} /> {t('logout')}
+        <button type="button" onClick={logout} className={`${textButton} shrink-0 flex items-center gap-2`}>
+          <LogOut size={16} strokeWidth={1.5} /> {t('logout')}
+        </button>
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <div className={`${card} flex items-center justify-between gap-4 px-4 min-h-14 py-2`}>
+        <p className={`text-sm ${secondaryText}`}>{t('collapsedHint')}</p>
+        <button type="button" onClick={() => setOpen(true)} className={`${btnSecondarySmall} shrink-0`}>
+          {t('login')}
         </button>
       </div>
     );
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className={`bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 ${compact ? '' : 'p-4'}`}
-    >
-      <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-        {t('title')}
+    <form onSubmit={submit} className={`${card} p-4 sm:p-5 text-left`}>
+      <p className="text-sm font-medium text-slate-900 dark:text-white mb-3">
+        {mode === 'login' ? t('title') : t('registerTitle')}
       </p>
-      <div className={compact ? 'space-y-2' : 'grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2'}>
+      <div className={`grid gap-3 ${collapsible ? 'sm:grid-cols-[1fr_1fr_auto]' : ''}`}>
         <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={t('emailPlaceholder')}
-          className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
+          aria-label={t('emailPlaceholder')}
+          autoComplete="email"
+          autoFocus={collapsible}
+          className={field}
         />
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={t('passwordPlaceholder')}
-          className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-slate-400"
+          aria-label={t('passwordPlaceholder')}
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+          className={field}
         />
-        <button
-          type="submit"
-          disabled={loading}
-          className={`${compact ? 'w-full' : 'w-full md:w-auto'} flex items-center justify-center gap-1 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors disabled:opacity-50`}
-        >
-          {loading ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />}
+        <button type="submit" disabled={loading} className={btnPrimary}>
+          {loading && <Loader2 size={16} className="animate-spin" />}
           {mode === 'login' ? t('login') : t('register')}
         </button>
       </div>
-      <div className="flex items-center justify-between mt-2 gap-2">
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-4 mt-4">
         <button
           type="button"
           onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-          className="text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
+          className={`${textButton} text-left`}
         >
           {mode === 'login' ? t('noAccount') : t('hasAccount')}
         </button>
-        {error && <span className="text-[10px] font-semibold text-red-500">{error}</span>}
+        {collapsible && (
+          <button type="button" onClick={() => setOpen(false)} className={textButton}>
+            {t('close')}
+          </button>
+        )}
       </div>
     </form>
   );
