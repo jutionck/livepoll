@@ -1,28 +1,27 @@
 import type { MetadataRoute } from 'next';
+import { SITE_URL } from '@/config';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://livepoll.mipdevp.com';
-
   return [
     {
-      url: `${baseUrl}/id`,
+      url: `${SITE_URL}/id`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 1,
       alternates: {
         languages: {
-          en: `${baseUrl}/en`,
+          en: `${SITE_URL}/en`,
         },
       },
     },
     {
-      url: `${baseUrl}/en`,
+      url: `${SITE_URL}/en`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 1,
       alternates: {
         languages: {
-          id: `${baseUrl}/id`,
+          id: `${SITE_URL}/id`,
         },
       },
     },
