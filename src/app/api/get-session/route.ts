@@ -96,6 +96,8 @@ export async function GET(request: Request) {
         questions: questionsMap,
         is_quiz: isQuiz,
         version: session.version,
+        // Lets participants count down correctly when the clock of their phone is off
+        server_time: Date.now(),
       });
     }
   } catch (error: any) {

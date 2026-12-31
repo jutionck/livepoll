@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ArrowRight, Layers, Heart } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Heart } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-
-import { ThemeToggle } from './ThemeToggle';
+import { saveName } from '../lib/participant';
 import { LanguageToggle } from './LanguageToggle';
+import { ThemeToggle } from './ThemeToggle';
+import { btnPrimary, field, fieldLabel, focusRing, secondaryText } from './ui';
 
 interface JoinProps {
   navigate: (path: string) => void;
@@ -27,92 +28,92 @@ export const Join: React.FC<JoinProps> = ({ navigate, theme, toggleTheme }) => {
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.trim()) {
-      localStorage.setItem('participant_name', name.trim());
-      navigate(`/join/${code.trim().toUpperCase()}`);
-    }
+    if (!code) return;
+    // Without a name, the session page still asks for it
+    if (name.trim()) saveName(code, name.trim());
+    navigate(`/join/${code}`);
   };
 
   return (
-    <div className="min-h-screen bg-dots flex flex-col justify-between font-sans">
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col font-sans">
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
+        <div className="max-w-lg mx-auto h-16 px-4 flex items-center justify-between gap-4">
           <button
+            type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-1 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 font-semibold text-xs transition-colors shrink-0"
+            className={`inline-flex items-center gap-2 h-9 -ml-2 px-2 rounded-lg text-sm font-medium ${secondaryText} hover:text-slate-900 dark:hover:text-white transition-colors ${focusRing}`}
           >
-            <ArrowLeft size={16} /> <span className="hidden sm:inline">{tn('back')}</span>
+            <ArrowLeft size={18} strokeWidth={1.5} />
+            {tn('back')}
           </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <Layers size={18} className="text-slate-900 dark:text-white shrink-0" />
-            <span className="text-sm font-bold text-slate-900 dark:text-white tracking-tight truncate">
-              {tn('brand')}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2">
             <LanguageToggle />
             <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
           </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-sm w-full mx-auto px-6 flex flex-col justify-center py-12 animate-fade-in">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm text-slate-900 dark:text-white">
-          <h1 className="text-xl font-bold mb-2 text-center">{t('title')}</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 text-center mb-6 leading-relaxed">{t('subtitle')}</p>
+      <main className="flex-1 w-full max-w-lg mx-auto px-4 py-10 flex flex-col justify-center">
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{t('title')}</h1>
+        <p className={`mt-2 mb-8 text-base leading-relaxed text-pretty ${secondaryText}`}>{t('subtitle')}</p>
 
-          <form onSubmit={handleJoin} className="space-y-4">
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">
-                {t('nameLabel')}
-              </label>
-              <input
-                type="text"
-                placeholder={t('namePlaceholder')}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 transition-colors"
-                maxLength={100}
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">
-                {t('codeLabel')}
-              </label>
-              <input
-                type="text"
-                placeholder={t('placeholder')}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="w-full px-4 py-3 border border-slate-200 dark:border-slate-700 rounded-lg text-xl uppercase font-bold text-center tracking-widest focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 bg-slate-50/50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                maxLength={8}
-                required
-                autoFocus
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 py-3 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-            >
-              {t('button')} <ArrowRight size={16} />
-            </button>
-          </form>
-        </div>
+        <form onSubmit={handleJoin}>
+          <label htmlFor="session-code" className={fieldLabel}>
+            {t('codeLabel')}
+          </label>
+          <input
+            id="session-code"
+            type="text"
+            value={code}
+            onChange={(e) =>
+              setCode(
+                e.target.value
+                  .replace(/[^a-z0-9]/gi, '')
+                  .slice(0, 8)
+                  .toUpperCase(),
+              )
+            }
+            placeholder={t('placeholder')}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+            required
+            autoFocus
+            className={`${field} h-14 text-xl! font-semibold tracking-wider placeholder:font-normal placeholder:tracking-normal`}
+          />
+          <label htmlFor="participant-name" className={`${fieldLabel} mt-5`}>
+            {t('nameLabel')}
+          </label>
+          <input
+            id="participant-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            autoComplete="name"
+            className={field}
+          />
+          <button type="submit" className={`${btnPrimary} w-full mt-6`}>
+            {t('button')}
+          </button>
+        </form>
       </main>
 
-      <footer className="py-6 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row items-center justify-center gap-3 px-6 text-[10px] font-semibold text-slate-400">
-        <span>
-          &copy; {new Date().getFullYear()} {tn('brand')}
-        </span>
-        <a
-          href="https://saweria.co/jutionck"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1 text-red-500 hover:text-red-600 transition-colors"
-        >
-          <Heart size={12} />
-          <span>{tl('footerSupport')}</span>
-        </a>
+      <footer className="border-t border-slate-200 dark:border-slate-800">
+        <div className={`max-w-lg mx-auto px-4 py-5 flex items-center justify-between gap-4 text-sm ${secondaryText}`}>
+          <span>
+            &copy; {new Date().getFullYear()} {tn('brand')}
+          </span>
+          <a
+            href="https://saweria.co/jutionck"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-2 rounded hover:text-slate-900 dark:hover:text-white transition-colors ${focusRing}`}
+          >
+            <Heart size={16} strokeWidth={1.5} />
+            {tl('footerSupport')}
+          </a>
+        </div>
       </footer>
     </div>
   );

@@ -1,5 +1,16 @@
 export type QuestionType = 'multiple_choice' | 'multiple_selection' | 'rating' | 'open_text';
 
+// A single option, several options, the text of an open answer, or a rating
+export type VoteValue = string | string[] | number;
+
+// A participant's own answer. The last three fields stay empty until a quiz question closes.
+export interface ParticipantAnswer {
+  vote: VoteValue;
+  correct_answer: string[] | null;
+  is_correct: boolean | null;
+  points: number | null;
+}
+
 export interface Question {
   id: string;
   type: QuestionType;
