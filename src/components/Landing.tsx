@@ -30,7 +30,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { ThemeToggle } from './ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
-import { API_BASE_URL, apiFetch } from '../config';
+import { API_BASE_URL, SITE_URL, apiFetch } from '../config';
 
 interface LandingProps {
   navigate: (path: string) => void;
@@ -93,7 +93,7 @@ export const Landing: React.FC<LandingProps> = ({ navigate, theme, toggleTheme }
   const t = useTranslations('landing');
   const tn = useTranslations('nav');
   const locale = useLocale();
-  const siteUrl = `https://livepoll.mipdevp.com/${locale}`;
+  const siteUrl = `${SITE_URL}/${locale}`;
 
   useEffect(() => {
     apiFetch(`${API_BASE_URL}/stats`)
@@ -854,17 +854,9 @@ export const Landing: React.FC<LandingProps> = ({ navigate, theme, toggleTheme }
             </a>
           </div>
 
-          {/* Row 3: Divider + attribution */}
-          <div className="border-t border-slate-100 dark:border-slate-800 pt-3 flex flex-col sm:flex-row items-center justify-between gap-1.5">
+          {/* Row 3: Divider + copyright */}
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-3 text-center sm:text-left">
             <span>&copy; {new Date().getFullYear()} LivePoll</span>
-            <a
-              href="https://mipdevp.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
-            >
-              <span>{t('footerFrom')}</span>
-            </a>
           </div>
         </div>
       </footer>

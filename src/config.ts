@@ -1,5 +1,8 @@
 export const API_BASE_URL = '/api';
 
+// Public address of the site, used for SEO metadata, the sitemap, and share links
+export const SITE_URL = 'https://livepoll.jutionck.com';
+
 // Locale of the current page, derived from the URL path (e.g. /en/join/ABC)
 export const getClientLang = (): 'id' | 'en' => {
   if (typeof window === 'undefined') return 'id';
