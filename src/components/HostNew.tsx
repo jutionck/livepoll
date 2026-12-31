@@ -38,6 +38,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { HostAuth } from './HostAuth';
 import { KeyTile } from './KeyTile';
 import { LanguageToggle } from './LanguageToggle';
+import { PaceModeField, type PaceMode } from './PaceModeField';
 import {
   btnPrimary,
   btnSecondary,
@@ -125,7 +126,7 @@ export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }
   const [title, setTitle] = useState(defaultTitle);
   const [hostName, setHostName] = useState('');
   const [hostOrg, setHostOrg] = useState('');
-  const [paceMode, setPaceMode] = useState<'presenter' | 'self_paced'>('presenter');
+  const [paceMode, setPaceMode] = useState<PaceMode>('presenter');
   const [questions, setQuestions] = useState<QuestionDraft[]>([]);
   const [draftError, setDraftError] = useState<DraftError | null>(null);
   const [serverError, setServerError] = useState('');
@@ -580,35 +581,7 @@ export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }
           {/* Settings and launch */}
           <aside className="lg:col-span-4 min-w-0 space-y-6 lg:sticky lg:top-22">
             <div className={`${card} p-4 sm:p-6 space-y-5`}>
-              <fieldset>
-                <legend className={fieldLabel}>{t('paceModeLabel')}</legend>
-                <div className="space-y-2">
-                  {(
-                    [
-                      ['presenter', t('paceModePresenter'), t('paceModePresenterHint')],
-                      ['self_paced', t('paceModeSelfPaced'), t('paceModeSelfPacedHint')],
-                    ] as const
-                  ).map(([value, label, hint]) => (
-                    <label
-                      key={value}
-                      className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 has-checked:border-slate-900 dark:has-checked:border-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-slate-900 dark:has-focus-visible:outline-white"
-                    >
-                      <input
-                        type="radio"
-                        name="pace-mode"
-                        value={value}
-                        checked={paceMode === value}
-                        onChange={() => setPaceMode(value)}
-                        className="mt-0.5 w-4 h-4 shrink-0 accent-slate-900 dark:accent-white dark:scheme-dark outline-none"
-                      />
-                      <span>
-                        <span className="block text-sm font-medium text-slate-900 dark:text-white">{label}</span>
-                        <span className={`block mt-1 text-sm leading-snug ${secondaryText}`}>{hint}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <PaceModeField value={paceMode} onChange={setPaceMode} />
               <div>
                 <label htmlFor="host-name" className={fieldLabel}>
                   {t('hostNameLabel')}

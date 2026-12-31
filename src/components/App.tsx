@@ -65,7 +65,7 @@ export default function App() {
   const hostMatch = pathname.match(/^\/host\/([A-Za-z0-9]+)$/);
   if (hostMatch) {
     const code = hostMatch[1].toUpperCase();
-    return <HostControl code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
+    return <HostControl key={code} code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
   }
 
   const presentMatch = pathname.match(/^\/present\/([A-Za-z0-9]+)$/);
