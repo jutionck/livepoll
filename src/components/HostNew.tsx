@@ -1,25 +1,55 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Trash2,
-  ArrowLeft,
-  Play,
   AlertCircle,
-  Plus,
-  GripVertical,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Check,
   ChevronDown,
-  Clock,
-  Layers,
   ChevronRight,
-  Cloud,
+  Clock,
+  Loader2,
+  Play,
+  Plus,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { API_BASE_URL, apiFetch, getHostId, getAuthToken } from '../config';
+import {
+  changeType,
+  createQuestion,
+  hasOptions,
+  MAX_OPTIONS,
+  optionKey,
+  removeOption,
+  restoreQuestion,
+  toggleCorrect,
+  toQuestionPayload,
+  validateDraft,
+  type DraftError,
+  type QuestionDraft,
+  type QuestionType,
+} from '@/lib/question-draft';
 
 import { ThemeToggle } from './ThemeToggle';
 import { HostAuth } from './HostAuth';
+import { KeyTile } from './KeyTile';
 import { LanguageToggle } from './LanguageToggle';
+import {
+  btnPrimary,
+  btnSecondary,
+  card,
+  container,
+  field,
+  fieldLabel,
+  focusRing,
+  iconButton,
+  secondaryButton,
+  secondaryText,
+} from './ui';
 
 interface HostNewProps {
   navigate: (path: string) => void;
@@ -27,94 +57,82 @@ interface HostNewProps {
   toggleTheme: () => void;
 }
 
-interface QuestionDraft {
-  id: string;
-  type: 'multiple_choice' | 'multiple_selection' | 'rating' | 'open_text';
+interface SessionSummary {
+  code: string;
   title: string;
-  options: string[];
-  timer?: number | null;
-  correctAnswer?: string[];
+  status: string;
+  question_count: number;
 }
 
-const TYPE_LABELS: Record<string, { labelKey: string; badge: string }> = {
-  multiple_choice: { labelKey: 'typeSingle', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
-  multiple_selection: { labelKey: 'typeMultiple', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
-  rating: { labelKey: 'typeRating', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
-  open_text: { labelKey: 'typeOpenText', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-};
+const DRAFT_KEY = 'host_session_draft';
+const SESSIONS_SHOWN = 3;
+const QUESTION_TYPES: { type: QuestionType; labelKey: string; longLabelKey: string }[] = [
+  { type: 'multiple_choice', labelKey: 'typeSingle', longLabelKey: 'typeSingleLong' },
+  { type: 'multiple_selection', labelKey: 'typeMultiple', longLabelKey: 'typeMultipleLong' },
+  { type: 'rating', labelKey: 'typeRating', longLabelKey: 'typeRating' },
+  { type: 'open_text', labelKey: 'typeOpenText', longLabelKey: 'typeOpenText' },
+];
+const TIMERS = ['10', '20', '30', '45', '60', '120'];
 
-const CustomSelect: React.FC<{
-  value: string;
-  onChange: (val: string) => void;
-  options: { value: string; label: string }[];
+const letter = (index: number) => optionKey(index).toUpperCase();
+const titleFieldId = (q: QuestionDraft) => `question-${q.id}`;
+const optionFieldId = (q: QuestionDraft, index: number) => `question-${q.id}-option-${index}`;
+
+const Select: React.FC<{
+  id: string;
   label: string;
-}> = ({ value, onChange, options, label }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  const activeOption = options.find((o) => o.value === value);
-
-  return (
-    <div className="relative" ref={ref}>
-      <label className="block text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">
-        {label}
-      </label>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-3 py-2 border border-slate-200 dark:border-slate-800 rounded-lg font-medium text-xs text-left bg-white dark:bg-slate-900 text-slate-900 dark:text-white transition-colors flex items-center justify-between gap-1.5 focus:outline-none focus:border-slate-400 dark:focus:border-slate-700"
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}> = ({ id, label, value, onChange, options }) => (
+  <div className="min-w-0">
+    <label htmlFor={id} className={fieldLabel}>
+      {label}
+    </label>
+    <div className="relative">
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${field} appearance-none pr-10 truncate cursor-pointer`}
       >
-        <span className="truncate">{activeOption?.label || value}</span>
-        <ChevronDown size={12} className="text-slate-400 dark:text-slate-500 shrink-0" />
-      </button>
-      {isOpen && (
-        <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-md z-35 py-1 max-h-48 overflow-y-auto">
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                onChange(opt.value);
-                setIsOpen(false);
-              }}
-              className={`w-full text-left px-3 py-1.5 text-xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 ${
-                opt.value === value
-                  ? 'bg-slate-55 dark:bg-slate-800 font-bold text-slate-900 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      )}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        size={16}
+        strokeWidth={1.5}
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 pointer-events-none"
+      />
     </div>
-  );
-};
+  </div>
+);
+
+const FieldError: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="mt-2 flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
+    <AlertCircle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+    {children}
+  </p>
+);
 
 export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }) => {
   const t = useTranslations('hostNew');
   const tn = useTranslations('nav');
-  const [title, setTitle] = useState('Sesi Polling Live');
+  const defaultTitle = t('defaultTitle');
+  const [title, setTitle] = useState(defaultTitle);
   const [hostName, setHostName] = useState('');
   const [hostOrg, setHostOrg] = useState('');
   const [paceMode, setPaceMode] = useState<'presenter' | 'self_paced'>('presenter');
   const [questions, setQuestions] = useState<QuestionDraft[]>([]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [mySessions, setMySessions] = useState<
-    { code: string; title: string; status: string; question_count: number }[] | null
-  >(null);
+  const [draftError, setDraftError] = useState<DraftError | null>(null);
+  const [serverError, setServerError] = useState('');
+  const [launching, setLaunching] = useState<'now' | 'later' | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [mySessions, setMySessions] = useState<SessionSummary[]>([]);
+  const [showAllSessions, setShowAllSessions] = useState(false);
 
   const loadMySessions = () => {
     const hostId = getHostId();
@@ -135,7 +153,8 @@ export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }
   }, []);
 
   useEffect(() => {
-    const savedDraft = localStorage.getItem('host_session_draft');
+    const savedDraft = localStorage.getItem(DRAFT_KEY);
+    let savedQuestions: QuestionDraft[] = [];
     if (savedDraft) {
       try {
         const parsed = JSON.parse(savedDraft);
@@ -143,531 +162,522 @@ export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }
         if (parsed.hostName) setHostName(parsed.hostName);
         if (parsed.hostOrg) setHostOrg(parsed.hostOrg);
         if (parsed.paceMode) setPaceMode(parsed.paceMode);
-        if (Array.isArray(parsed.questions)) setQuestions(parsed.questions);
+        if (Array.isArray(parsed.questions)) savedQuestions = parsed.questions.map(restoreQuestion);
       } catch {}
-    } else {
-      setQuestions([{ id: 'temp-1', type: 'multiple_choice', title: '', options: ['', ''], timer: null }]);
     }
+    setQuestions(savedQuestions.length > 0 ? savedQuestions : [createQuestion('multiple_choice', 'temp-1')]);
   }, []);
 
   useEffect(() => {
     if (questions.length > 0) {
-      localStorage.setItem('host_session_draft', JSON.stringify({ title, questions, hostName, hostOrg, paceMode }));
+      // An untouched default title is not saved, so it follows the page language
+      const savedTitle = title === defaultTitle ? '' : title;
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: savedTitle, questions, hostName, hostOrg, paceMode }));
     }
-  }, [title, questions, hostName, hostOrg, paceMode]);
+  }, [title, defaultTitle, questions, hostName, hostOrg, paceMode]);
 
-  const addQuestion = (type: 'multiple_choice' | 'multiple_selection' | 'rating' | 'open_text') => {
-    setQuestions([
-      ...questions,
-      {
-        id: `temp-${Date.now()}`,
-        type,
-        title: '',
-        options: type === 'rating' || type === 'open_text' ? [] : ['', ''],
-        timer: null,
-      },
-    ]);
+  // Move to a field once it is on the page, such as a question that was just added
+  useEffect(() => {
+    if (!focusId) return;
+    const el = document.getElementById(focusId);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'center' });
+    setFocusId(null);
+  }, [focusId]);
+
+  const clearErrors = () => {
+    setDraftError(null);
+    setServerError('');
+  };
+
+  const editQuestion = (index: number, change: (q: QuestionDraft) => QuestionDraft) => {
+    clearErrors();
+    setQuestions((prev) => prev.map((q, i) => (i === index ? change(q) : q)));
+  };
+
+  const addQuestion = (type: QuestionType) => {
+    clearErrors();
+    const question = createQuestion(type, `temp-${Date.now()}`);
+    setQuestions((prev) => [...prev, question]);
+    setFocusId(titleFieldId(question));
   };
 
   const removeQuestion = (index: number) => {
-    const updated = [...questions];
-    updated.splice(index, 1);
-    setQuestions(updated);
+    clearErrors();
+    setQuestions((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateQuestionTitle = (index: number, text: string) => {
-    const updated = [...questions];
-    updated[index].title = text;
-    setQuestions(updated);
-  };
-
-  const updateQuestionType = (
-    index: number,
-    type: 'multiple_choice' | 'multiple_selection' | 'rating' | 'open_text',
-  ) => {
-    const updated = [...questions];
-    updated[index].type = type;
-    if (type === 'rating' || type === 'open_text') updated[index].options = [];
-    else if (updated[index].options.length === 0) updated[index].options = ['', ''];
-    setQuestions(updated);
-  };
-
-  const toggleCorrectAnswer = (qIndex: number, optKey: string) => {
-    const updated = [...questions];
-    const q = updated[qIndex];
-    if (q.type === 'multiple_choice') {
-      q.correctAnswer = [optKey];
-    } else {
-      const current = q.correctAnswer || [];
-      q.correctAnswer = current.includes(optKey) ? current.filter((k) => k !== optKey) : [...current, optKey];
-    }
-    setQuestions(updated);
-  };
-
-  const clearCorrectAnswer = (qIndex: number) => {
-    const updated = [...questions];
-    updated[qIndex].correctAnswer = [];
-    setQuestions(updated);
-  };
-
-  const updateQuestionTimer = (index: number, val: string) => {
-    const updated = [...questions];
-    updated[index].timer = val === 'manual' ? null : parseInt(val, 10);
-    setQuestions(updated);
-  };
-
-  const addOption = (qIndex: number) => {
-    const updated = [...questions];
-    updated[qIndex].options.push('');
-    setQuestions(updated);
-  };
-
-  const updateOptionText = (qIndex: number, optIndex: number, text: string) => {
-    const updated = [...questions];
-    updated[qIndex].options[optIndex] = text;
-    setQuestions(updated);
-  };
-
-  const removeOption = (qIndex: number, optIndex: number) => {
-    const updated = [...questions];
-    updated[qIndex].options.splice(optIndex, 1);
-    setQuestions(updated);
-  };
-
-  const handleLaunch = async (startThisNow: boolean) => {
-    setError('');
-    if (!title.trim()) {
-      setError(t('errorTitle'));
-      return;
-    }
-    if (questions.length === 0) {
-      setError(t('errorNoQuestions'));
-      return;
-    }
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      if (!q.title.trim()) {
-        setError(t('errorNoTitle', { n: i + 1 }));
-        return;
-      }
-      if (q.type !== 'rating' && q.type !== 'open_text' && q.options.filter((o) => o.trim()).length < 2) {
-        setError(t('errorFewOptions', { n: i + 1 }));
-        return;
-      }
-    }
-    setLoading(true);
-    const formattedQuestions = questions.map((q) => {
-      const qData: any = { type: q.type, title: q.title, timer: q.timer ?? null };
-      if (q.type !== 'rating' && q.type !== 'open_text') qData.options = q.options.filter((o) => o.trim());
-      if (q.type !== 'rating' && q.type !== 'open_text' && q.correctAnswer && q.correctAnswer.length > 0) {
-        qData.correct_answer = q.correctAnswer;
-      }
-      return qData;
+  const moveQuestion = (index: number, offset: -1 | 1) => {
+    clearErrors();
+    setQuestions((prev) => {
+      const next = [...prev];
+      [next[index], next[index + offset]] = [next[index + offset], next[index]];
+      return next;
     });
+  };
+
+  const addOption = (index: number) => {
+    const q = questions[index];
+    editQuestion(index, (current) => ({ ...current, options: [...current.options, ''] }));
+    setFocusId(optionFieldId(q, q.options.length));
+  };
+
+  const errorText = (e: DraftError): string => {
+    switch (e.code) {
+      case 'title':
+        return t('errorTitle');
+      case 'noQuestions':
+        return t('errorNoQuestions');
+      case 'questionTitle':
+        return t('errorNoTitle', { n: e.index + 1 });
+      case 'fewOptions':
+        return t('errorFewOptions', { n: e.index + 1 });
+      case 'emptyCorrect':
+        return t('errorEmptyCorrect', { n: e.index + 1 });
+    }
+  };
+
+  const errorFieldId = (e: DraftError): string | null => {
+    if (e.code === 'title') return 'session-title';
+    if (e.code === 'noQuestions') return null;
+    const q = questions[e.index];
+    if (e.code === 'questionTitle') return titleFieldId(q);
+    const blank = q.options.findIndex(
+      (o, i) => !o.trim() && (e.code === 'fewOptions' || q.correctAnswer?.includes(optionKey(i))),
+    );
+    return optionFieldId(q, Math.max(0, blank));
+  };
+
+  const handleLaunch = async (startNow: boolean) => {
+    clearErrors();
+    const problem = validateDraft(title, questions);
+    if (problem) {
+      setDraftError(problem);
+      setFocusId(errorFieldId(problem));
+      return;
+    }
+    setLaunching(startNow ? 'now' : 'later');
     try {
       const response = await apiFetch(`${API_BASE_URL}/create-session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: title.trim(),
-          questions: formattedQuestions,
+          questions: questions.map(toQuestionPayload),
           host_name: hostName.trim(),
           host_org: hostOrg.trim(),
           host_id: getHostId(),
           pace_mode: paceMode,
-          start_now: startThisNow,
+          start_now: startNow,
           auth_token: getAuthToken() || undefined,
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || t('createFail'));
+      if (!response.ok) throw new Error(data.error);
       localStorage.setItem(`host_token_${data.code}`, data.host_token);
-      localStorage.removeItem('host_session_draft');
+      localStorage.removeItem(DRAFT_KEY);
       navigate(`/host/${data.code}`);
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan.');
+    } catch (err) {
+      setServerError((err instanceof Error && err.message) || t('createFail'));
     } finally {
-      setLoading(false);
+      setLaunching(null);
     }
   };
 
+  const timerOptions = [
+    { value: 'none', label: t('timerNone') },
+    ...TIMERS.map((value) => ({ value, label: t(`timer${value}`) })),
+  ];
+  const visibleSessions = showAllSessions ? mySessions : mySessions.slice(0, SESSIONS_SHOWN);
+
   return (
-    <div className="min-h-screen bg-dots flex flex-col font-sans">
-      {/* Navbar */}
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col font-sans">
       <nav className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20">
-        <div className="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div className={`${container} h-16 flex items-center justify-between gap-4`}>
           <button
+            type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 font-semibold text-xs transition-colors"
+            className={`inline-flex items-center gap-2 h-9 -ml-2 px-2 rounded-lg text-sm font-medium ${secondaryText} hover:text-slate-900 dark:hover:text-white transition-colors ${focusRing}`}
           >
-            <ArrowLeft size={16} />
-            <span>{tn('back')}</span>
+            <ArrowLeft size={18} strokeWidth={1.5} />
+            {tn('back')}
           </button>
-          <h1 className="text-sm font-bold text-slate-900 dark:text-white">{t('title')}</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 sm:gap-3">
             <LanguageToggle />
             <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
           </div>
         </div>
       </nav>
 
-      <div className="max-w-3xl mx-auto px-4 py-8 w-full">
-        {/* Optional host login (saves sessions to account) + my sessions */}
-        <div className="mb-6 space-y-3">
-          <HostAuth compact onAuthChange={() => loadMySessions()} />
-          {mySessions !== null && mySessions.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-2">
-                <Layers size={12} /> {t('mySessions')}
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {mySessions.map((s) => (
+      <main className={`${container} py-8 lg:py-12`}>
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          {t('title')}
+        </h1>
+
+        <div className="mt-6 space-y-6">
+          <HostAuth collapsible onAuthChange={loadMySessions} />
+
+          {mySessions.length > 0 && (
+            <section aria-labelledby="my-sessions">
+              <div className="flex items-center justify-between gap-4 mb-3">
+                <h2 id="my-sessions" className="text-sm font-medium text-slate-900 dark:text-white">
+                  {t('mySessions')}
+                </h2>
+                {mySessions.length > SESSIONS_SHOWN && (
                   <button
-                    key={s.code}
-                    onClick={() => navigate(`/host/${s.code}`)}
-                    className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl px-4 py-3 text-left transition-colors animate-fade-in"
+                    type="button"
+                    onClick={() => setShowAllSessions((v) => !v)}
+                    aria-expanded={showAllSessions}
+                    className={`text-sm font-medium ${secondaryText} hover:text-slate-900 dark:hover:text-white transition-colors rounded ${focusRing}`}
                   >
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">{s.title}</span>
-                      <span className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 mt-0.5 font-mono">
-                        {s.code} · {s.question_count} {t('mySessionsQuestions')}
+                    {showAllSessions ? t('mySessionsLess') : t('mySessionsAll', { n: mySessions.length })}
+                  </button>
+                )}
+              </div>
+              <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {visibleSessions.map((s) => (
+                  <li key={s.code} className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/host/${s.code}`)}
+                      className={`${card} w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${focusRing}`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-slate-900 dark:text-white truncate">
+                          {s.title}
+                        </span>
+                        <span className={`flex items-center gap-2 mt-1 text-xs ${secondaryText}`}>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${s.status === 'active' ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-slate-300 dark:bg-slate-600'}`}
+                          />
+                          <span className="truncate">
+                            {s.status === 'active' ? t('sessionOpen') : t('sessionClosed')}, {s.code},{' '}
+                            {t('mySessionsQuestions', { n: s.question_count })}
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                    <span className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${s.status === 'active' ? 'bg-green-500' : 'bg-amber-400'}`}
-                      ></span>
-                      <ChevronRight size={14} className="text-slate-300 dark:text-slate-600" />
-                    </span>
+                      <ChevronRight size={16} strokeWidth={1.5} className="shrink-0 text-slate-400" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+
+        <div className="mt-8 grid lg:grid-cols-12 gap-6 items-start">
+          {/* Title and questions */}
+          <div className="lg:col-span-8 min-w-0 space-y-6">
+            <div className={`${card} p-4 sm:p-6`}>
+              <label htmlFor="session-title" className={fieldLabel}>
+                {t('sessionTitleLabel')}
+              </label>
+              <input
+                id="session-title"
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  clearErrors();
+                  setTitle(e.target.value);
+                }}
+                placeholder={t('sessionTitlePlaceholder')}
+                maxLength={255}
+                aria-invalid={draftError?.code === 'title'}
+                className={`${field} h-12 sm:text-base font-semibold`}
+              />
+              {draftError?.code === 'title' && <FieldError>{errorText(draftError)}</FieldError>}
+            </div>
+
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white pt-2">
+              {t('questionsLabel', { n: questions.length })}
+            </h2>
+
+            <ol className="space-y-4">
+              {questions.map((q, qIndex) => {
+                const problem = draftError && 'index' in draftError && draftError.index === qIndex ? draftError : null;
+                const correctLetters = (q.correctAnswer ?? []).map((key) => key.toUpperCase()).join(', ');
+                return (
+                  <li key={q.id} className={`${card} p-4 sm:p-6`}>
+                    <div className="flex items-center justify-between gap-4 mb-4">
+                      <span className="flex items-center gap-3">
+                        <KeyTile>{qIndex + 1}</KeyTile>
+                        <label htmlFor={titleFieldId(q)} className="text-sm font-medium text-slate-900 dark:text-white">
+                          {t('questionLabel')}
+                        </label>
+                      </span>
+                      {questions.length > 1 && (
+                        <span className="flex items-center -mr-2">
+                          <button
+                            type="button"
+                            onClick={() => moveQuestion(qIndex, -1)}
+                            disabled={qIndex === 0}
+                            aria-label={t('moveUp', { n: qIndex + 1 })}
+                            title={t('moveUp', { n: qIndex + 1 })}
+                            className={iconButton}
+                          >
+                            <ArrowUp size={16} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveQuestion(qIndex, 1)}
+                            disabled={qIndex === questions.length - 1}
+                            aria-label={t('moveDown', { n: qIndex + 1 })}
+                            title={t('moveDown', { n: qIndex + 1 })}
+                            className={iconButton}
+                          >
+                            <ArrowDown size={16} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeQuestion(qIndex)}
+                            aria-label={t('deleteQuestion', { n: qIndex + 1 })}
+                            title={t('deleteQuestion', { n: qIndex + 1 })}
+                            className={`${iconButton} hover:text-red-700 dark:hover:text-red-400`}
+                          >
+                            <Trash2 size={16} strokeWidth={1.5} />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+
+                    <textarea
+                      id={titleFieldId(q)}
+                      rows={1}
+                      value={q.title}
+                      onChange={(e) =>
+                        editQuestion(qIndex, (c) => ({ ...c, title: e.target.value.replace(/\n/g, ' ') }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.preventDefault();
+                      }}
+                      placeholder={t('questionPlaceholder')}
+                      aria-invalid={problem?.code === 'questionTitle'}
+                      className={`${field} field-sizing-content resize-none py-2.5 sm:text-base font-medium`}
+                    />
+                    {problem?.code === 'questionTitle' && <FieldError>{errorText(problem)}</FieldError>}
+
+                    <div className="grid sm:grid-cols-2 gap-4 mt-4">
+                      <Select
+                        id={`${titleFieldId(q)}-type`}
+                        label={t('typeLabel')}
+                        value={q.type}
+                        onChange={(value) => editQuestion(qIndex, (c) => changeType(c, value as QuestionType))}
+                        options={QUESTION_TYPES.map((o) => ({ value: o.type, label: t(o.longLabelKey) }))}
+                      />
+                      <Select
+                        id={`${titleFieldId(q)}-timer`}
+                        label={t('timerLabel')}
+                        value={q.timer ? String(q.timer) : 'none'}
+                        onChange={(value) =>
+                          editQuestion(qIndex, (c) => ({ ...c, timer: value === 'none' ? null : Number(value) }))
+                        }
+                        options={timerOptions}
+                      />
+                    </div>
+                    {paceMode === 'self_paced' && !!q.timer && (
+                      <p className={`mt-2 text-sm ${secondaryText}`}>{t('timerSelfPacedHint')}</p>
+                    )}
+
+                    {hasOptions(q.type) ? (
+                      <fieldset className="mt-6">
+                        <legend className="text-sm font-medium text-slate-900 dark:text-white">
+                          {t('optionsLabel')}
+                        </legend>
+                        <p className={`mt-1 mb-3 text-sm ${secondaryText}`}>
+                          {correctLetters ? t('correctAnswerSet', { letters: correctLetters }) : t('correctAnswerHint')}
+                        </p>
+                        <div className="space-y-2">
+                          {q.options.map((opt, optIndex) => {
+                            const isCorrect = q.correctAnswer?.includes(optionKey(optIndex)) ?? false;
+                            return (
+                              <div key={optIndex} className="flex items-center gap-2">
+                                <KeyTile tone={isCorrect ? 'correct' : 'default'}>{letter(optIndex)}</KeyTile>
+                                <input
+                                  id={optionFieldId(q, optIndex)}
+                                  type="text"
+                                  value={opt}
+                                  onChange={(e) =>
+                                    editQuestion(qIndex, (c) => ({
+                                      ...c,
+                                      options: c.options.map((o, i) => (i === optIndex ? e.target.value : o)),
+                                    }))
+                                  }
+                                  placeholder={t('optionPlaceholder', { letter: letter(optIndex) })}
+                                  aria-label={t('optionPlaceholder', { letter: letter(optIndex) })}
+                                  className={`${field} flex-1 min-w-0`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => editQuestion(qIndex, (c) => toggleCorrect(c, optIndex))}
+                                  disabled={!opt.trim() && !isCorrect}
+                                  aria-pressed={isCorrect}
+                                  aria-label={t('markCorrect', { letter: letter(optIndex) })}
+                                  title={t('markCorrect', { letter: letter(optIndex) })}
+                                  className={`inline-flex items-center justify-center w-11 h-11 rounded-lg border shrink-0 transition-colors disabled:opacity-40 ${focusRing} ${
+                                    isCorrect
+                                      ? 'bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800'
+                                      : 'border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <Check size={16} strokeWidth={2} />
+                                </button>
+                                {q.options.length > 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => editQuestion(qIndex, (c) => removeOption(c, optIndex))}
+                                    aria-label={t('deleteOption', { letter: letter(optIndex) })}
+                                    title={t('deleteOption', { letter: letter(optIndex) })}
+                                    className={`${iconButton} -mr-2`}
+                                  >
+                                    <X size={16} strokeWidth={1.5} />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {(problem?.code === 'fewOptions' || problem?.code === 'emptyCorrect') && (
+                          <FieldError>{errorText(problem)}</FieldError>
+                        )}
+                        {q.options.length < MAX_OPTIONS && (
+                          <button
+                            type="button"
+                            onClick={() => addOption(qIndex)}
+                            className={`mt-3 inline-flex items-center gap-2 h-9 -ml-2 px-2 rounded-lg text-sm font-medium ${secondaryText} hover:text-slate-900 dark:hover:text-white transition-colors ${focusRing}`}
+                          >
+                            <Plus size={16} strokeWidth={1.5} /> {t('addOption')}
+                          </button>
+                        )}
+                      </fieldset>
+                    ) : (
+                      <p className={`mt-4 text-sm ${secondaryText}`}>
+                        {q.type === 'rating' ? t('ratingHint') : t('openTextHint')}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div>
+              <p className="text-sm font-medium text-slate-900 dark:text-white mb-3">{t('addQuestion')}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {QUESTION_TYPES.map(({ type, labelKey }) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => addQuestion(type)}
+                    className={`${secondaryButton} h-11 px-2 min-w-0`}
+                  >
+                    <Plus size={16} strokeWidth={1.5} className="shrink-0" />
+                    <span className="truncate">{t(labelKey)}</span>
                   </button>
                 ))}
               </div>
             </div>
-          )}
-        </div>
-
-        {error && (
-          <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 p-4 mb-6 rounded-lg flex items-start gap-3 animate-fade-in">
-            <AlertCircle className="text-red-500 shrink-0 mt-0.5" size={16} />
-            <span className="text-red-700 dark:text-red-400 text-xs font-semibold">{error}</span>
-          </div>
-        )}
-
-        <div className="space-y-6">
-          {/* Title input */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-            <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-              {t('sessionTitleLabel')}
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('sessionTitlePlaceholder')}
-              className="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg text-base font-bold focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"
-            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-                {t('hostNameLabel')}
-              </label>
-              <input
-                type="text"
-                value={hostName}
-                onChange={(e) => setHostName(e.target.value)}
-                placeholder={t('hostNamePlaceholder')}
-                className="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 transition-colors"
-              />
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm">
-              <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-                {t('hostOrgLabel')}
-              </label>
-              <input
-                type="text"
-                value={hostOrg}
-                onChange={(e) => setHostOrg(e.target.value)}
-                placeholder={t('hostOrgPlaceholder')}
-                className="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 transition-colors"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-              {t('questionsLabel')} ({questions.length})
-            </h2>
-          </div>
-
-          {/* Questions */}
-          {questions.map((q, qIndex) => {
-            const typeInfo = TYPE_LABELS[q.type];
-            return (
-              <div
-                key={q.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm animate-fade-in"
-              >
-                {/* Header card */}
-                <div className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 px-5 py-3 flex items-center justify-between rounded-t-xl">
-                  <div className="flex items-center gap-3">
-                    <GripVertical size={14} className="text-slate-400 dark:text-slate-600" />
-                    <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                      Q{qIndex + 1}
-                    </span>
-                    <span
-                      className={`text-[9px] font-bold px-2 py-0.5 rounded border dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 ${typeInfo.badge}`}
+          {/* Settings and launch */}
+          <aside className="lg:col-span-4 min-w-0 space-y-6 lg:sticky lg:top-22">
+            <div className={`${card} p-4 sm:p-6 space-y-5`}>
+              <fieldset>
+                <legend className={fieldLabel}>{t('paceModeLabel')}</legend>
+                <div className="space-y-2">
+                  {(
+                    [
+                      ['presenter', t('paceModePresenter'), t('paceModePresenterHint')],
+                      ['self_paced', t('paceModeSelfPaced'), t('paceModeSelfPacedHint')],
+                    ] as const
+                  ).map(([value, label, hint]) => (
+                    <label
+                      key={value}
+                      className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 has-checked:border-slate-900 dark:has-checked:border-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-slate-900 dark:has-focus-visible:outline-white"
                     >
-                      {t(typeInfo.labelKey)}
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => removeQuestion(qIndex)}
-                    className="text-slate-400 hover:text-red-600 p-1 hover:bg-red-50 dark:hover:bg-red-950/20 rounded transition-colors"
-                    title={t('delete')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                <div className="p-5">
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                    <div className="md:col-span-2">
-                      <label className="block text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5">
-                        {t('questionLabel')}
-                      </label>
                       <input
-                        type="text"
-                        value={q.title}
-                        onChange={(e) => updateQuestionTitle(qIndex, e.target.value)}
-                        placeholder={t('questionPlaceholder')}
-                        className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg font-medium text-sm focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"
+                        type="radio"
+                        name="pace-mode"
+                        value={value}
+                        checked={paceMode === value}
+                        onChange={() => setPaceMode(value)}
+                        className="mt-0.5 w-4 h-4 shrink-0 accent-slate-900 dark:accent-white dark:scheme-dark outline-none"
                       />
-                    </div>
-
-                    <CustomSelect
-                      label={t('typeLabel')}
-                      value={q.type}
-                      onChange={(val) => updateQuestionType(qIndex, val as any)}
-                      options={[
-                        { value: 'multiple_choice', label: t('typeSingle') },
-                        { value: 'multiple_selection', label: t('typeMultiple') },
-                        { value: 'rating', label: t('typeRating') },
-                        { value: 'open_text', label: t('typeOpenText') },
-                      ]}
-                    />
-                    <CustomSelect
-                      label={t('timerLabel')}
-                      value={q.timer === null || q.timer === undefined ? 'manual' : String(q.timer)}
-                      onChange={(val) => updateQuestionTimer(qIndex, val)}
-                      options={[
-                        { value: 'manual', label: t('timerManual') },
-                        { value: '10', label: t('timer10') },
-                        { value: '20', label: t('timer20') },
-                        { value: '30', label: t('timer30') },
-                        { value: '45', label: t('timer45') },
-                        { value: '60', label: t('timer60') },
-                        { value: '120', label: t('timer120') },
-                      ]}
-                    />
-                  </div>
-
-                  {q.type === 'open_text' && (
-                    <div className="bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/30 rounded-xl p-4 mt-4 text-center">
-                      <Cloud size={24} className="text-indigo-500 mx-auto mb-1.5" />
-                      <p className="text-xs font-bold text-indigo-900 dark:text-indigo-300 mb-0.5">
-                        {t('typeOpenText')}
-                      </p>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                        {t('openTextHint')}
-                      </p>
-                    </div>
-                  )}
-
-                  {q.type !== 'rating' && q.type !== 'open_text' && (
-                    <div className="space-y-2 mt-4">
-                      <label className="block text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-                        {t('optionsLabel')}
-                      </label>
-                      {q.options.map((opt, optIndex) => (
-                        <div key={optIndex} className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-extrabold flex items-center justify-center shrink-0 uppercase border border-slate-200 dark:border-slate-700">
-                            {String.fromCharCode(65 + optIndex)}
-                          </span>
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) => updateOptionText(qIndex, optIndex, e.target.value)}
-                            placeholder={t('optionPlaceholder', { letter: String.fromCharCode(65 + optIndex) })}
-                            className="flex-1 px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium focus:outline-none focus:border-slate-400 dark:focus:border-slate-500 bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"
-                          />
-                          {q.options.length > 2 && (
-                            <button
-                              onClick={() => removeOption(qIndex, optIndex)}
-                              className="text-slate-400 hover:text-red-500 p-1 hover:bg-slate-55 dark:hover:bg-slate-800 rounded transition-colors"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      {q.options.length < 8 && (
-                        <button
-                          onClick={() => addOption(qIndex)}
-                          className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 text-[10px] font-bold flex items-center gap-1 mt-2 transition-colors"
-                        >
-                          <Plus size={12} /> {t('addOption')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {q.type !== 'rating' && q.type !== 'open_text' && q.options.filter((o) => o.trim()).length >= 2 && (
-                    <div className="mt-5 border-t border-slate-100 dark:border-slate-800 pt-4">
-                      <label className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1">
-                        {t('correctAnswerLabel')}
-                      </label>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mb-2">{t('correctAnswerHint')}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {q.options.map((opt, optIndex) => {
-                          if (!opt.trim()) return null;
-                          const key = String.fromCharCode(97 + optIndex);
-                          const isSelected = q.correctAnswer?.includes(key) || false;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => toggleCorrectAnswer(qIndex, key)}
-                              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
-                                isSelected
-                                  ? 'bg-emerald-500 border-emerald-500 text-white'
-                                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
-                              }`}
-                            >
-                              {String.fromCharCode(65 + optIndex)}. {opt.trim()}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {q.correctAnswer && q.correctAnswer.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => clearCorrectAnswer(qIndex)}
-                          className="mt-2 text-[10px] font-bold text-red-500 hover:text-red-600 transition-colors"
-                        >
-                          {t('correctAnswerClear')}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                      <span>
+                        <span className="block text-sm font-medium text-slate-900 dark:text-white">{label}</span>
+                        <span className={`block mt-1 text-sm leading-snug ${secondaryText}`}>{hint}</span>
+                      </span>
+                    </label>
+                  ))}
                 </div>
+              </fieldset>
+              <div>
+                <label htmlFor="host-name" className={fieldLabel}>
+                  {t('hostNameLabel')}
+                </label>
+                <input
+                  id="host-name"
+                  type="text"
+                  value={hostName}
+                  onChange={(e) => setHostName(e.target.value)}
+                  placeholder={t('hostNamePlaceholder')}
+                  autoComplete="name"
+                  maxLength={100}
+                  className={field}
+                />
               </div>
-            );
-          })}
-
-          {/* Add actions */}
-          <div className="border border-dashed border-slate-300 dark:border-slate-800 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-              {t('addQuestion')}
-            </span>
-            <div className="flex gap-2 w-full sm:w-auto flex-wrap">
-              {(['multiple_choice', 'multiple_selection', 'rating', 'open_text'] as const).map((type) => {
-                const info = TYPE_LABELS[type];
-                return (
-                  <button
-                    key={type}
-                    onClick={() => addQuestion(type)}
-                    className="flex-1 sm:flex-initial bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-55 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors"
-                  >
-                    + {t(info.labelKey)}
-                  </button>
-                );
-              })}
+              <div>
+                <label htmlFor="host-org" className={fieldLabel}>
+                  {t('hostOrgLabel')}
+                </label>
+                <input
+                  id="host-org"
+                  type="text"
+                  value={hostOrg}
+                  onChange={(e) => setHostOrg(e.target.value)}
+                  placeholder={t('hostOrgPlaceholder')}
+                  autoComplete="organization"
+                  maxLength={150}
+                  className={field}
+                />
+              </div>
             </div>
-          </div>
 
-          {/* Pace Mode option */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2.5">
-              {t('paceModeLabel')}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPaceMode('presenter')}
-                className={`p-3 rounded-lg border text-left transition-all ${
-                  paceMode === 'presenter'
-                    ? 'border-slate-900 dark:border-slate-100 bg-slate-900/5 dark:bg-slate-100/10'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">{t('paceModePresenter')}</span>
-                  {paceMode === 'presenter' && (
-                    <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-white shrink-0" />
-                  )}
-                </div>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {t('paceModePresenterHint')}
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaceMode('self_paced')}
-                className={`p-3 rounded-lg border text-left transition-all ${
-                  paceMode === 'self_paced'
-                    ? 'border-slate-900 dark:border-slate-100 bg-slate-900/5 dark:bg-slate-100/10'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">{t('paceModeSelfPaced')}</span>
-                  {paceMode === 'self_paced' && (
-                    <span className="w-2 h-2 rounded-full bg-slate-900 dark:bg-white shrink-0" />
-                  )}
-                </div>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  {t('paceModeSelfPacedHint')}
-                </p>
-              </button>
-            </div>
-          </div>
-
-          {/* Start option (action buttons) */}
-          <div className="pt-2 pb-8">
-            <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">
-              {t('startOption')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-3">
               <button
                 type="button"
                 onClick={() => handleLaunch(true)}
-                disabled={loading}
-                className="bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 dark:bg-slate-100 dark:hover:bg-slate-200 dark:disabled:bg-slate-700 text-white dark:text-slate-900 px-3 py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
+                disabled={launching !== null}
+                className={`${btnPrimary} w-full`}
               >
-                {loading ? (
-                  <div className="w-4 h-4 border-2 border-white/30 dark:border-slate-900/30 border-t-white dark:border-t-slate-900 rounded-full animate-spin"></div>
+                {launching === 'now' ? (
+                  <Loader2 size={16} className="animate-spin" />
                 ) : (
-                  <Play size={14} />
+                  <Play size={16} strokeWidth={1.5} />
                 )}
                 {t('startNow')}
               </button>
               <button
                 type="button"
                 onClick={() => handleLaunch(false)}
-                disabled={loading}
-                className="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 px-3 py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all"
+                disabled={launching !== null}
+                className={`${btnSecondary} w-full`}
               >
-                <Clock size={14} />
+                {launching === 'later' ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Clock size={16} strokeWidth={1.5} />
+                )}
                 {t('startLater')}
               </button>
+              <div role="alert" className="empty:hidden">
+                {(draftError || serverError) && (
+                  <FieldError>{draftError ? errorText(draftError) : serverError}</FieldError>
+                )}
+              </div>
+              <p className={`text-sm ${secondaryText}`}>{t('startHint')}</p>
             </div>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-2">{t('startLaterHint')}</p>
-          </div>
+          </aside>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

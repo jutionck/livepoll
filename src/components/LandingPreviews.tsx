@@ -5,6 +5,7 @@ import { Award, Layers, Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { SITE_URL } from '../config';
+import { KeyTile } from './KeyTile';
 
 const SAMPLE_CODE = '7XK9B2';
 const SAMPLE_COUNTS = [21, 14, 8, 5];
@@ -13,19 +14,6 @@ const SAMPLE_POINTS = [2840, 2615, 2390];
 const OPTION_KEYS = ['A', 'B', 'C', 'D'];
 
 const siteHost = SITE_URL.replace(/^https?:\/\//, '');
-
-// The lettered tile participants see next to every answer option
-export const KeyTile: React.FC<{ children: React.ReactNode; onScreen?: boolean }> = ({ children, onScreen }) => (
-  <span
-    className={`inline-flex w-6 h-6 rounded-md border text-xs font-semibold items-center justify-center shrink-0 tabular-nums ${
-      onScreen
-        ? 'bg-slate-800 border-slate-700 text-white'
-        : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-    }`}
-  >
-    {children}
-  </span>
-);
 
 // Hero visual: the presenter screen while votes are coming in
 export const ScreenPreview: React.FC = () => {
@@ -60,7 +48,7 @@ export const ScreenPreview: React.FC = () => {
                 <div key={label}>
                   <div className="flex items-center justify-between gap-3 mb-2 text-sm">
                     <span className="flex items-center gap-2 min-w-0">
-                      <KeyTile onScreen>{OPTION_KEYS[i]}</KeyTile>
+                      <KeyTile tone="onScreen">{OPTION_KEYS[i]}</KeyTile>
                       <span className="truncate font-medium">{label}</span>
                     </span>
                     <span className="tabular-nums shrink-0 font-medium">

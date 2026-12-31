@@ -20,7 +20,9 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { ThemeToggle } from './ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
-import { EditorPreview, JoinPreview, KeyTile, PodiumPreview, ScreenPreview } from './LandingPreviews';
+import { KeyTile } from './KeyTile';
+import { EditorPreview, JoinPreview, PodiumPreview, ScreenPreview } from './LandingPreviews';
+import { btnPrimary, btnSecondary, card, container, focusRing, primaryColors, secondaryText } from './ui';
 import { API_BASE_URL, DEMO_SESSION_TITLE, SITE_URL, apiFetch } from '../config';
 
 interface LandingProps {
@@ -40,16 +42,6 @@ interface Testimonial {
 const GITHUB_URL = 'https://github.com/jutionck/livepoll';
 const TESTIMONIALS_SHOWN = 6;
 const TESTIMONIALS_SHOWN_MOBILE = 3;
-
-const focusRing =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-white';
-const primaryColors =
-  'bg-slate-900 dark:bg-slate-100 hover:bg-slate-700 dark:hover:bg-slate-300 text-white dark:text-slate-900 transition-colors';
-const btnPrimary = `inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg text-sm font-semibold ${primaryColors} ${focusRing}`;
-const btnSecondary = `inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg text-sm font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-900 dark:text-white transition-colors disabled:opacity-60 ${focusRing}`;
-const container = 'max-w-6xl mx-auto w-full px-4 sm:px-6';
-const card = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl';
-const secondaryText = 'text-slate-600 dark:text-slate-400';
 
 const LinkedinIcon: React.FC<{ size: number; className?: string }> = ({ size, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
