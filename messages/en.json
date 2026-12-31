@@ -18,119 +18,171 @@
     "genericError": "An error occurred."
   },
   "landing": {
-    "badge": "100% Free • No Account Needed",
-    "headline": "Turn Boring Presentations Into Interactive In Seconds",
-    "subheadline": "Create live polls or quizzes with auto-grading for webinars, seminars, or classes. Your audience just scans a QR from their phone — no app download, no account needed. Optional login only if you want to save your sessions.",
-    "ctaPrimary": "Create Poll Now — Free!",
-    "ctaSecondary": "See How It Works ↓",
-    "joinTitle": "Want to Join the Vote?",
-    "joinDesc": "Enter the session code from your presenter below:",
-    "joinPlaceholder": "Enter Session Code (e.g. 7XK9B2)",
-    "joinButton": "Join Session",
-    "forParticipants": "For Participants",
-    "statsSessions": "poll sessions created",
-    "statsVotes": "votes from participants",
-    "howItWorksTitle": "How It Works",
-    "howItWorksSubtitle": "Three simple steps to start an interactive poll",
-    "step1Title": "1. Create a Poll",
-    "step1Desc": "Write your question, choose the answer type (multiple choice / rating / quiz with correct answer), and set the timer.",
-    "step2Title": "2. Show Code / QR",
-    "step2Desc": "Display it on the presentation screen. The audience just scans with their phones.",
-    "step3Title": "3. See Results Instantly",
-    "step3Desc": "Voting results appear in real-time in a clean chart — for quizzes, a Kahoot-style scoreboard with podium appears automatically.",
-    "previewLabel": "Preview Screen - Step",
-    "whyTitle": "Why Choose LivePoll?",
-    "whySubtitle": "Maximum convenience for presenters and participants",
-    "feature1Title": "Instant Updates (1 Second)",
-    "feature1Desc": "Charts move automatically with every vote, no manual refresh needed.",
-    "feature2Title": "Scan & Vote Effortlessly",
-    "feature2Desc": "The audience just opens their phone camera and scans the QR code to vote.",
-    "feature3Title": "No Spam or Duplicate Votes",
-    "feature3Desc": "The system automatically flags duplicate votes per device, keeping results fair and trustworthy.",
-    "feature4Title": "Wide & Clear Display",
-    "feature4Desc": "High-contrast design ready to look great on projectors and Zoom.",
-    "feature5Title": "Flexible Poll Formats",
-    "feature5Desc": "Support for multiple choice, 1-5 rating scale, and more as needed.",
-    "feature6Title": "100% No Participant Login",
-    "feature6Desc": "No email or password needed. Quick entry, maximum participation.",
-    "feature7Title": "Quiz Mode & Auto-Scoring",
-    "feature7Desc": "Correct answers are graded automatically — up to 1000 points per question, faster = higher (Kahoot style).",
-    "feature8Title": "Winner Podium & Fireworks",
-    "feature8Desc": "Top 3 revealed one by one on a podium with celebration effects, plus the full ranking.",
-    "feature9Title": "Optional Host Login — Save Sessions",
-    "feature9Desc": "Save sessions to your account and reopen them anytime. Works fine without login.",
-    "ctaTitle": "Don't Let Your Presentation Feel Empty Again",
-    "ctaDesc": "Keep your audience focused and engaged from start to finish. Free forever, no sign-up needed.",
-    "ctaButton": "Start Building Your First Poll",
-    "footerOpenSource": "Open Source on GitHub",
-    "footerSupport": "Support the Developer",
-    "mockupQuestion": "How satisfied are you with today's session?",
-    "mockupOptionA": "Very Satisfied",
-    "mockupOptionB": "Fairly Satisfied",
-    "mockupJoinInfo": "Session Join Info",
-    "mockupResults": "Real-time Poll Results",
-    "mockupResponses": "{n} Responses",
-    "mockupQuestionLabel": "Question",
-    "mockupTypeLabel": "Type",
-    "mockupTypeSingle": "Single Choice",
-    "mockupTimerLabel": "Timer",
-    "mockupTimer30": "30 Seconds",
-    "mockupOptionsLabel": "Answer Options",
-    "mockupSessionCode": "Session Code",
-    "ctaDemo": "Try Live Demo",
+    "headline": "Ask your audience and watch the answers land on screen",
+    "subheadline": "Create polls and quizzes for webinars, seminars, and classes. People scan a QR code with their phone, with no app and no account.",
+    "ctaPrimary": "Create a free poll",
+    "ctaDemo": "Try the demo",
     "ctaDemoLoading": "Preparing demo...",
-    "mySessions": "My Sessions",
-    "mySessionsEmpty": "You don't have any saved sessions yet.",
-    "mySessionsOpen": "Open",
-    "mySessionsQuestions": "questions",
-    "faqTitle": "Frequently Asked Questions",
-    "faqSubtitle": "Answers to the most common questions",
+    "ctaDemoError": "The demo could not be opened. Please try again in a moment.",
+    "demoQuestion": "How interested are you in trying LivePoll?",
+    "demoOptions": ["Very interested", "Somewhat", "Not sure yet"],
+    "joinTitle": "Got a session code from your presenter?",
+    "joinPlaceholder": "Example: 7XK9B2",
+    "joinButton": "Join session",
+    "statsSessions": "sessions created",
+    "statsVotes": "votes cast",
+    "previewAlt": "Example presenter screen: a question, a chart of the votes, a QR code, and a session code",
+    "previewSession": "Data Analysis Workshop",
+    "previewResponses": "{n} responses",
+    "previewQuestion": "Which part should we go over again?",
+    "previewOptions": ["Case study", "Hands-on exercise", "The formulas", "Everything is clear"],
+    "previewSettings": "Single choice, 30-second timer",
+    "previewCode": "Session code",
+    "previewNames": ["Rani", "Dimas", "Sari"],
+    "howItWorksTitle": "How it works",
+    "howItWorksSubtitle": "From question to results in three steps",
+    "step1Title": "Create a poll",
+    "step1Desc": "Write a question, pick the answer type, and add a timer if you need one.",
+    "step2Title": "Show the QR or code",
+    "step2Desc": "Put it on the presentation screen. People scan it with their phone and vote right away.",
+    "step3Title": "See the results",
+    "step3Desc": "The chart moves with every vote. For quizzes, a top-three podium appears at the end.",
+    "whyTitle": "Why LivePoll",
+    "whySubtitle": "Easy for participants, clear on screen, ready for quizzes",
+    "featureGroups": [
+      {
+        "title": "For participants",
+        "items": [
+          {
+            "title": "Scan, then vote",
+            "desc": "Open the phone camera, scan the QR code, and vote."
+          },
+          {
+            "title": "No login",
+            "desc": "No email or password. Entering a name is optional."
+          },
+          {
+            "title": "One device, one vote",
+            "desc": "Votes from the same device count once, so results stay fair."
+          }
+        ]
+      },
+      {
+        "title": "On the presentation screen",
+        "items": [
+          {
+            "title": "Results update every second",
+            "desc": "The chart moves on its own with every vote, with no page reload."
+          },
+          {
+            "title": "Readable from the back row",
+            "desc": "A high-contrast fullscreen mode for projectors and Zoom."
+          },
+          {
+            "title": "Several question types",
+            "desc": "Single choice, multiple choice, 1–5 rating, and open answers."
+          }
+        ]
+      },
+      {
+        "title": "Quizzes and accounts",
+        "items": [
+          {
+            "title": "Automatic scoring",
+            "desc": "A correct answer earns up to 1,000 points per question. Faster answers earn more."
+          },
+          {
+            "title": "Winner podium",
+            "desc": "Third, second, then first place appear in turn, along with the full ranking."
+          },
+          {
+            "title": "Optional host login",
+            "desc": "Save sessions to an account to open them on another device for 24 hours."
+          }
+        ]
+      }
+    ],
+    "videoTitle": "Watch the demo",
+    "videoSubtitle": "A short video on how to use LivePoll",
+    "compareTitle": "LivePoll and other platforms",
+    "compareSubtitle": "Compared with the free plans of polling platforms in general",
+    "compareFeature": "Topic",
+    "compareWe": "LivePoll",
+    "compareThem": "Free plans elsewhere",
+    "compareRows": [
+      {
+        "label": "Price",
+        "we": "Free, with no paid plans",
+        "them": "Free with limits"
+      },
+      {
+        "label": "Plan limits",
+        "we": "None",
+        "them": "Usually participants, number of polls, or access to results"
+      },
+      {
+        "label": "Host account",
+        "we": "Optional",
+        "them": "Usually required"
+      },
+      {
+        "label": "Source code",
+        "we": "Open on GitHub",
+        "them": "Usually closed"
+      }
+    ],
+    "faqTitle": "Common questions",
+    "faqSubtitle": "What people ask most before an event",
     "faqItems": [
       {
         "q": "Is LivePoll really free?",
-        "a": "Yes, 100% free forever with unlimited usage. No paid plans or participant limits."
+        "a": "Yes. Every feature is free to use and there are no paid plans."
       },
       {
         "q": "Do participants need an account?",
-        "a": "No. Participants just scan the QR code or enter the session code and vote immediately."
+        "a": "No. Participants scan the QR code or enter the session code and can vote right away."
       },
       {
         "q": "Can I use it on a projector or Zoom?",
-        "a": "Yes. There's a fullscreen presentation mode with high contrast designed for projectors and screenshares."
+        "a": "Yes. There is a high-contrast fullscreen presentation mode that reads well on projectors and shared screens."
       },
       {
         "q": "How many participants can join?",
-        "a": "For MVP, stable for 50-200 active participants per session. Perfect for webinars, classes, and mid-scale seminars."
+        "a": "There is no plan limit. LivePoll is designed for about 50–200 active participants per session. For larger events, do a trial run before the day."
       },
       {
-        "q": "Is session data secure?",
-        "a": "Each session is protected by a host token, duplicate votes are prevented, and sessions auto-expire after 24 hours."
+        "q": "How long is a session kept?",
+        "a": "A session is available for 24 hours after it is created. Download the results to Excel before then if you still need them."
+      },
+      {
+        "q": "Who can control a session?",
+        "a": "Only the host. The host panel is protected by a token or by the account that created the session."
       }
     ],
-    "compareTitle": "LivePoll vs Other Platforms",
-    "compareSubtitle": "Comparison with other polling platforms",
-    "compareFeature": "Feature",
-    "compareWe": "LivePoll",
-    "compareThem": "Other Platforms (free tier)",
-    "compareFree": "Free forever",
-    "compareLimits": "Participant & session limits",
-    "compareAccount": "No participant account",
-    "compareTimer": "Automatic timer",
-    "compareOpen": "Open source",
-    "shareTitle": "Share LivePoll With Your Friends",
-    "shareDesc": "Help us grow by sharing LivePoll with your community.",
+    "shareTitle": "Share LivePoll",
+    "shareDesc": "Know a teacher or speaker who could use this? Send them the link.",
     "shareWhatsapp": "WhatsApp",
     "shareTelegram": "Telegram",
     "shareX": "X (Twitter)",
-    "shareCopyLink": "Copy Link",
-    "shareCopied": "Link Copied!",
+    "shareCopyLink": "Copy link",
+    "shareCopied": "Link copied",
     "shareLinkedin": "LinkedIn",
     "shareMore": "More",
-    "testimonialTitle": "What Users Say",
-    "testimonialSubtitle": "Their experience using LivePoll",
-    "testimonialPlaceholder": "The first testimonial will appear here. Be the first to try!",
-    "videoTitle": "Watch LivePoll Demo Video",
-    "videoSubtitle": "A short demo video on how to use LivePoll"
+    "testimonialTitle": "What users say",
+    "testimonialSubtitle": "Their experience with LivePoll",
+    "testimonialPlaceholder": "The first testimonial will appear here.",
+    "testimonialRating": "Rated {n} out of 5",
+    "testimonialMore": "Show all ({n})",
+    "testimonialLess": "Show fewer",
+    "ctaTitle": "Have a poll ready for your next session",
+    "ctaDesc": "Write one question, show the QR code, and watch the answers come in. Free, with no sign-up.",
+    "ctaButton": "Create a free poll",
+    "footerOpenSource": "Open source on GitHub",
+    "footerSupport": "Support the developer",
+    "mySessions": "My Sessions",
+    "mySessionsEmpty": "You don't have any saved sessions yet.",
+    "mySessionsOpen": "Open",
+    "mySessionsQuestions": "questions"
   },
   "join": {
     "title": "Enter Session",
