@@ -48,8 +48,8 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
   );
 
   const maxCount = normalizedWords[0]?.count ?? 1;
-  const minSize = isPresentation ? 18 : 14;
-  const sizeRange = isPresentation ? 38 : 24;
+  const minSize = isPresentation ? 28 : 14;
+  const sizeRange = isPresentation ? 56 : 24;
 
   return (
     <div className="space-y-4">
@@ -85,13 +85,17 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
       </div>
 
       {totalVotes === 0 ? (
-        <div className="flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-200 px-4 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
+        <div
+          className={`flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 px-4 text-center text-slate-600 dark:border-slate-700 dark:text-slate-400 ${isPresentation ? 'text-lg lg:text-2xl' : 'text-sm'}`}
+        >
           {t('noWordsYet')}
         </div>
       ) : activeTab === 'cloud' ? (
         <div
-          className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-3 overflow-hidden rounded-xl bg-slate-50 p-6 dark:bg-slate-950/60 ${
-            isPresentation ? 'min-h-64 sm:min-h-80' : 'min-h-48'
+          className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-3 overflow-hidden rounded-xl p-6 ${
+            isPresentation
+              ? 'min-h-64 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 sm:min-h-80'
+              : 'min-h-48 bg-slate-50 dark:bg-slate-950/60'
           }`}
           role="list"
           aria-label={t('wordCloudTab')}
@@ -113,7 +117,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
           })}
         </div>
       ) : (
-        <div className={`space-y-2 overflow-y-auto pr-1 ${isPresentation ? 'max-h-80' : 'max-h-64'}`}>
+        <div className={`space-y-2 overflow-y-auto pr-1 ${isPresentation ? 'max-h-[50vh]' : 'max-h-64'}`}>
           {responses.map((response, index) => (
             <div
               key={`${response.participantName ?? 'anonymous'}-${index}`}
@@ -123,7 +127,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
                 <p className="mb-1 text-xs text-slate-600 dark:text-slate-400">{response.participantName}</p>
               )}
               <p
-                className={`${isPresentation ? 'text-base' : 'text-sm'} break-words font-medium text-slate-700 dark:text-slate-200`}
+                className={`${isPresentation ? 'text-lg lg:text-2xl' : 'text-sm'} break-words font-medium text-slate-700 dark:text-slate-200`}
               >
                 {response.text}
               </p>

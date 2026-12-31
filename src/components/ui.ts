@@ -14,3 +14,7 @@ export const secondaryText = 'text-slate-600 dark:text-slate-400';
 export const fieldLabel = 'block text-sm font-medium text-slate-900 dark:text-white mb-2';
 // 16px on phones, because iOS zooms the page when a smaller field gets focus
 export const field = `w-full min-h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-base sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-500 dark:scheme-dark ${focusRing}`;
+
+// Presentation screen: sizes follow the window width, so text stays readable on a projector
+export const screenBody = 'text-[clamp(1.125rem,1.9vw,2.5rem)]';
+export const screenSmall = 'text-[clamp(1rem,1.5vw,2rem)]';

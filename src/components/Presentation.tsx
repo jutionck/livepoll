@@ -3,15 +3,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { Maximize, Minimize, Users, AlertCircle, Layers, ChevronDown, FileText, Award, Star } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Loader2, Maximize, Minimize, Trophy, WifiOff } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { API_BASE_URL, apiFetch, getJoinUrl } from '../config';
+import { isAccessError, isSelfPaced, secondsLeft } from '@/lib/host-panel';
+import { presentationView } from '@/lib/presentation';
 import type { Session } from '../types';
 
-import { ThemeToggle } from './ThemeToggle';
+import { KeyTile } from './KeyTile';
 import { LanguageToggle } from './LanguageToggle';
-import { Fireworks } from './Fireworks';
-import { WordCloudVisualizer } from './WordCloudVisualizer';
+import { PresentationPodium, type RankingEntry } from './PresentationPodium';
+import { PresentationQuestion } from './PresentationQuestion';
+import { ThemeToggle } from './ThemeToggle';
+import { btnPrimary, btnSecondary, focusRing, iconButton, screenBody, screenSmall, secondaryText } from './ui';
 
 interface PresentationProps {
   code: string;
@@ -20,160 +24,112 @@ interface PresentationProps {
   toggleTheme: () => void;
 }
 
+interface QuestionStats {
+  question_id: string;
+  correct_answer: string[] | null;
+  total_answers: number;
+}
+
+// How long the last question stays on screen before the podium takes over
+const PODIUM_DELAY_MS = 8000;
+
 export const Presentation: React.FC<PresentationProps> = ({ code, navigate, theme, toggleTheme }) => {
   const locale = useLocale();
   const t = useTranslations('presentation');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [podium, setPodium] = useState(false);
+  // The question picked from the list of a self-paced session
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const podiumTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Session query with 2s polling
-  const fetchSession = async (): Promise<Session> => {
-    const res = await apiFetch(`${API_BASE_URL}/get-session?code=${code}`);
+  const getJson = async (path: string) => {
+    const res = await apiFetch(`${API_BASE_URL}/${path}`, { headers: { 'Cache-Control': 'no-store' } });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Gagal menyambung.');
-    if (data.title) {
-      document.title = `LivePoll Presentasi | ${data.title} (${code})`;
-    }
+    if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
     return data;
   };
 
-  const sessionQuery = useQuery({
+  // Session query with 2s polling
+  const sessionQuery = useQuery<Session>({
     queryKey: ['session', code],
-    queryFn: fetchSession,
-    refetchInterval: 2000,
+    queryFn: () => getJson(`get-session?code=${code}`),
+    refetchInterval: (query) => (isAccessError(query.state.error) ? false : 2000),
+    retry: (failures, error) => failures < 3 && !isAccessError(error),
   });
 
   const session = sessionQuery.data ?? null;
-  const currentViewQId = session?.active_question_id || '';
+  const view = session ? presentationView(session) : null;
+  const selfPaced = !!session && isSelfPaced(session);
+  const isQuiz = !!session?.is_quiz;
+  const isOpen = session?.status === 'active';
+  const questionId = (selfPaced ? pickedId : session?.active_question_id) || '';
 
   // Results query with 1s polling
-  const fetchResults = async (qId: string) => {
-    const res = await apiFetch(`${API_BASE_URL}/results?code=${code}&q=${qId}&t=${Date.now()}`, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Gagal.');
-    return data;
-  };
-
   const resultsQuery = useQuery({
-    queryKey: ['results', code, currentViewQId],
-    queryFn: () => fetchResults(currentViewQId),
+    queryKey: ['results', code, questionId],
+    queryFn: () => getJson(`results?code=${code}&q=${questionId}`),
     refetchInterval: 1000,
-    enabled: !!currentViewQId,
+    enabled: !!questionId && view !== 'waiting',
   });
 
-  const resultsData = resultsQuery.data ?? null;
-
-  // Public quiz leaderboard query (shown after voting closes for quiz questions)
-  const showQuizRanking = session?.status === 'closed' && !!session.active_question?.has_answer;
-
-  const fetchRanking = async () => {
-    const res = await apiFetch(`${API_BASE_URL}/quiz-scores-public?code=${code}&v=${Math.floor(Date.now() / 5000)}`, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Gagal.');
-    return data;
-  };
-
-  const rankingQuery = useQuery({
-    queryKey: ['quiz-ranking', code],
-    queryFn: fetchRanking,
+  // Answer counts per question, plus scores and correct answers once a question is closed.
+  // The status is part of the key, so nothing from before the closing is shown.
+  const statsQuery = useQuery<{ leaderboard: RankingEntry[]; question_stats: QuestionStats[] }>({
+    queryKey: ['quiz-stats', code, session?.status, session?.active_question_id],
+    queryFn: () => getJson(`quiz-scores-public?code=${code}`),
     refetchInterval: 3000,
-    enabled: showQuizRanking,
+    enabled: view !== null && view !== 'waiting' && (selfPaced || (isQuiz && !isOpen)),
   });
 
-  const ranking = rankingQuery.data?.leaderboard || [];
-  const formatPoints = (n: unknown) => Number(n || 0).toLocaleString();
-
-  // Quiz participants who joined (name cards like Kahoot)
-  const fetchJoined = async () => {
-    const res = await apiFetch(`${API_BASE_URL}/joined-participants?code=${code}`, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Gagal.');
-    return data;
-  };
-
-  const joinedQuery = useQuery({
+  // Quiz participants who joined
+  const joinedQuery = useQuery<{ participants: { participant_id: string; name: string }[] }>({
     queryKey: ['joined', code],
-    queryFn: fetchJoined,
+    queryFn: () => getJson(`joined-participants?code=${code}`),
     refetchInterval: 2000,
-    enabled: !!session?.is_quiz,
+    enabled: isQuiz && view !== 'ended',
   });
+  const joined = joinedQuery.data?.participants ?? [];
 
-  const joined: { participant_id: string; name: string }[] = joinedQuery.data?.participants || [];
-
-  // Sequential podium reveal: 3rd → 2nd → 1st
-  const [revealed, setRevealed] = useState(0);
-  const [showAll, setShowAll] = useState(false);
-  const [bursts, setBursts] = useState<{ id: number; size: number }[]>([]);
-  const burstIdRef = useRef(0);
-
-  const fireBurst = (size: number) => {
-    const id = ++burstIdRef.current;
-    setBursts((prev) => [...prev, { id, size }]);
-    setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), 2500);
-  };
-
+  const title = session?.title;
   useEffect(() => {
-    if (!showQuizRanking || ranking.length === 0) return;
-    setRevealed(0);
-    setShowAll(false);
-    const t1 = setTimeout(() => setRevealed(1), 300);
-    const t2 = setTimeout(() => setRevealed(2), 1300);
-    const t3 = setTimeout(() => setRevealed(3), 2300);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-    };
-  }, [showQuizRanking, ranking.length]);
+    if (title) document.title = `${title} (${code}) | LivePoll`;
+  }, [title, code]);
 
-  // Fireworks per winner reveal
-  useEffect(() => {
-    if (revealed === 0) return;
-    fireBurst(revealed === 1 ? 1 : revealed === 2 ? 2 : 3);
-  }, [revealed]);
-
-  // Fullscreen listener
   useEffect(() => {
     const handleFs = () => setIsFullscreen(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', handleFs);
     return () => document.removeEventListener('fullscreenchange', handleFs);
   }, []);
 
-  // Countdown timer effect
   useEffect(() => {
-    if (!session) {
+    if (!session || !isOpen) {
       setTimeLeft(null);
       return;
     }
-    const activeQ = session.active_question;
-    const activatedAt = session.active_question_activated_at;
-    if (!activeQ || !activeQ.timer || !activatedAt) {
-      setTimeLeft(null);
-      return;
-    }
-
-    const calculateTimeLeft = () => {
-      const now = Math.floor(Date.now() / 1000);
-      const passed = now - activatedAt;
-      return Math.max(0, activeQ.timer! - passed);
-    };
-
-    setTimeLeft(calculateTimeLeft());
-
-    const timerInterval = setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 1000);
-
-    return () => clearInterval(timerInterval);
+    const tick = () => setTimeLeft(secondsLeft(session));
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.active_question_id, session?.active_question_activated_at, session?.status]);
+  }, [session?.active_question_id, session?.active_question_activated_at, session?.status, session?.pace_mode]);
+
+  // Quizzes end on the podium. In a host-led session the result of the last question comes first.
+  const quizEnded = view === 'ended' && isQuiz;
+  useEffect(() => {
+    setPodium(quizEnded && selfPaced);
+    if (!quizEnded || selfPaced) return;
+    podiumTimer.current = setTimeout(() => setPodium(true), PODIUM_DELAY_MS);
+    return () => {
+      if (podiumTimer.current) clearTimeout(podiumTimer.current);
+    };
+  }, [quizEnded, selfPaced]);
+
+  const switchPodium = (show: boolean) => {
+    if (podiumTimer.current) clearTimeout(podiumTimer.current);
+    setPodium(show);
+  };
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -181,18 +137,13 @@ export const Presentation: React.FC<PresentationProps> = ({ code, navigate, them
     else document.exitFullscreen();
   };
 
-  const queryError = sessionQuery.error as Error | null;
-  if (queryError) {
+  if (isAccessError(sessionQuery.error)) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-xl p-8 text-center animate-scale-in">
-          <AlertCircle className="text-red-400 mx-auto mb-4" size={48} />
-          <h2 className="text-base font-bold mb-2">{t('error')}</h2>
-          <p className="text-xs text-slate-500 mb-6">{queryError.message}</p>
-          <button
-            onClick={() => navigate('/')}
-            className="btn-primary px-6 py-2.5 rounded-lg font-semibold text-xs transition-colors"
-          >
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-6">
+        <div className="max-w-md">
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">{t('notFoundTitle')}</h1>
+          <p className={`mt-3 mb-6 text-base leading-relaxed ${secondaryText}`}>{t('notFoundDesc', { code })}</p>
+          <button type="button" onClick={() => navigate('/')} className={btnPrimary}>
             {t('back')}
           </button>
         </div>
@@ -200,367 +151,195 @@ export const Presentation: React.FC<PresentationProps> = ({ code, navigate, them
     );
   }
 
-  if (!session) {
+  // A dropped connection keeps the last state on screen, because an audience is watching
+  const offlineNotice = sessionQuery.isError && (
+    <span role="status" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-400">
+      <WifiOff size={16} strokeWidth={1.5} className="shrink-0" />
+      <span className="hidden sm:inline">{t('offline')}</span>
+    </span>
+  );
+
+  if (!session || !view) {
     return (
-      <div className="min-h-screen bg-dots dark:bg-dots-dark text-slate-900 dark:text-white flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-6 h-6 border-2 border-slate-400 dark:border-slate-700 border-t-slate-900 dark:border-t-white rounded-full animate-spin mx-auto mb-3"></div>
-          <p className="text-xs text-slate-500 font-semibold">{t('loading')}</p>
-        </div>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        {offlineNotice || (
+          <p role="status" className={`flex items-center gap-3 text-sm ${secondaryText}`}>
+            <Loader2 size={18} strokeWidth={1.5} className="animate-spin" />
+            {t('loading')}
+          </p>
+        )}
       </div>
     );
   }
 
-  const activeQuestion = session?.questions?.[currentViewQId] || session?.active_question || null;
+  const questions = Object.values(session.questions);
+  const question = session.questions[questionId];
+  const stats = statsQuery.data?.question_stats ?? [];
+  const statsOf = (id: string) => stats.find((s) => s.question_id === id);
+  const hideResults = isOpen && !!question?.has_answer;
   const joinUrl = getJoinUrl(code, locale);
-  const totalVotes = resultsData?.total_votes || 0;
+  const site = typeof window === 'undefined' ? '' : window.location.host;
+
+  const names = (limit: number) => (
+    <ul className="flex flex-wrap gap-2">
+      {joined.slice(-limit).map((p) => (
+        <li
+          key={p.participant_id}
+          className={`max-w-[24ch] truncate px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 ${screenSmall} animate-fade-in`}
+        >
+          {p.name}
+        </li>
+      ))}
+      {joined.length > limit && (
+        <li className={`px-1 py-1.5 ${screenSmall} tabular-nums ${secondaryText}`}>
+          {t('moreNames', { n: joined.length - limit })}
+        </li>
+      )}
+    </ul>
+  );
+
+  const timer = timeLeft !== null && (
+    <p className="shrink-0 text-right">
+      <span
+        className={`block text-[clamp(3rem,6.5vw,8rem)] font-semibold leading-none tabular-nums ${timeLeft <= 5 ? 'text-red-700 dark:text-red-400' : ''}`}
+      >
+        {timeLeft}
+      </span>
+      <span className={`block mt-2 ${screenSmall} ${secondaryText}`}>
+        {timeLeft > 0 ? t('secondsLeft') : t('timeUp')}
+      </span>
+    </p>
+  );
 
   return (
     <div
       ref={containerRef}
-      className="min-h-screen bg-dots dark:bg-dots-dark text-slate-900 dark:text-white flex flex-col justify-between font-sans select-none"
+      className="min-h-screen overflow-y-auto bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col font-sans"
     >
-      {/* Top Header */}
-      <header className="bg-white/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 py-3 px-4 sm:px-6 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Layers size={18} className="text-slate-900 dark:text-white shrink-0" />
-          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
-            {session.title}
-          </span>
-        </div>
+      <header className="h-16 shrink-0 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
+        <p className="min-w-0 truncate text-[clamp(1rem,1.2vw,1.5rem)] font-medium">
+          {view === 'waiting' ? '' : session.title}
+        </p>
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          {session.pace_mode === 'self_paced' && (
-            <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-              <FileText size={12} aria-hidden="true" /> Self-Paced
-            </span>
-          )}
-          <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-            <Users size={14} className="text-slate-400 shrink-0" />
-            <span>
-              {totalVotes} <span className="hidden sm:inline">{t('responses')}</span>
-            </span>
-          </div>
+          {offlineNotice}
           <LanguageToggle />
           <ThemeToggle theme={theme} toggleTheme={toggleTheme} />
           <button
+            type="button"
             onClick={toggleFullscreen}
-            className="p-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors text-slate-500 dark:text-slate-400"
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            className={iconButton}
+            aria-label={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
+            title={isFullscreen ? t('exitFullscreen') : t('enterFullscreen')}
           >
-            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+            {isFullscreen ? <Minimize size={18} strokeWidth={1.5} /> : <Maximize size={18} strokeWidth={1.5} />}
           </button>
         </div>
       </header>
 
-      {/* Main Grid */}
-      <main className="flex-1 p-4 sm:p-6 md:p-12 lg:p-16 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-center max-w-7xl mx-auto w-full">
-        {/* Left Area (Question + Chart) */}
-        <div className="lg:col-span-8 space-y-6 sm:space-y-8 h-full flex flex-col justify-center">
-          {showQuizRanking ? (
-            <div className="space-y-5 sm:space-y-6">
-              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-center tracking-tight text-slate-900 dark:text-white">
-                {t('finalResult')}
-              </h2>
-
-              <div className="bg-white/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-900 p-4 sm:p-6 md:p-8 rounded-2xl">
-                {ranking.length === 0 ? (
-                  <p className="text-center text-slate-400 dark:text-slate-500 text-sm py-10">
-                    {t('leaderboardEmpty')}
-                  </p>
-                ) : (
-                  <>
-                    {/* Podium top 3 */}
-                    <div className="flex items-end justify-center gap-2 sm:gap-5 mb-6 sm:mb-8 min-h-[150px] sm:min-h-[200px]">
-                      {ranking[1] && (
-                        <div
-                          className={`flex-1 max-w-[130px] sm:max-w-[170px] ${revealed >= 2 ? 'animate-podium-pop' : 'opacity-0'}`}
-                        >
-                          <div className="text-center mb-2">
-                            <Award
-                              size={30}
-                              aria-label="Rank 2"
-                              className="mx-auto mb-1 text-slate-500 dark:text-slate-300"
-                            />
-                            <p className="text-[10px] sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                              {ranking[1].name}
-                            </p>
-                            <p className="text-sm sm:text-lg font-black text-slate-700 dark:text-slate-300">
-                              {formatPoints(ranking[1].points)}
-                            </p>
-                          </div>
-                          <div className="h-20 sm:h-28 bg-slate-300 dark:bg-slate-700 rounded-t-xl flex items-start justify-center pt-3 sm:pt-4">
-                            <span className="text-3xl sm:text-5xl font-black text-slate-600 dark:text-slate-200">
-                              2
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                      {ranking[0] && (
-                        <div
-                          className={`flex-1 max-w-[150px] sm:max-w-[200px] ${revealed >= 3 ? 'animate-podium-pop' : 'opacity-0'}`}
-                        >
-                          <div className="text-center mb-2">
-                            <Award size={36} aria-label="Rank 1" className="mx-auto mb-1 text-amber-500" />
-                            <p className="text-xs sm:text-base font-black text-slate-900 dark:text-white truncate">
-                              {ranking[0].name}
-                            </p>
-                            <p className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400">
-                              {formatPoints(ranking[0].points)}
-                            </p>
-                          </div>
-                          <div className="h-28 sm:h-40 bg-amber-400 dark:bg-amber-600 rounded-t-2xl flex items-start justify-center pt-3 sm:pt-5">
-                            <span className="text-4xl sm:text-6xl font-black text-slate-900 dark:text-white">1</span>
-                          </div>
-                        </div>
-                      )}
-                      {ranking[2] && (
-                        <div
-                          className={`flex-1 max-w-[130px] sm:max-w-[170px] ${revealed >= 1 ? 'animate-podium-pop' : 'opacity-0'}`}
-                        >
-                          <div className="text-center mb-2">
-                            <Award
-                              size={30}
-                              aria-label="Rank 3"
-                              className="mx-auto mb-1 text-orange-600 dark:text-orange-400"
-                            />
-                            <p className="text-[10px] sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
-                              {ranking[2].name}
-                            </p>
-                            <p className="text-sm sm:text-lg font-black text-slate-700 dark:text-slate-300">
-                              {formatPoints(ranking[2].points)}
-                            </p>
-                          </div>
-                          <div className="h-16 sm:h-24 bg-orange-400 dark:bg-orange-600 rounded-t-xl flex items-start justify-center pt-3 sm:text-4xl">
-                            <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">3</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* See all button */}
-                    {revealed >= 3 && ranking.length > 3 && (
-                      <button
-                        onClick={() => setShowAll((s) => !s)}
-                        className="mx-auto flex items-center gap-1.5 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-slate-200 text-white dark:text-slate-900 px-4 py-2 rounded-lg font-bold text-xs transition-colors"
-                      >
-                        {t('seeAll')}
-                        <ChevronDown
-                          size={14}
-                          className={`transition-transform duration-200 ${showAll ? 'rotate-180' : ''}`}
-                        />
-                      </button>
-                    )}
-
-                    {/* Rest as table */}
-                    {showAll && ranking.length > 3 && (
-                      <div className="space-y-2 animate-fade-in mt-4">
-                        <div className="flex items-center justify-between px-3 py-2 bg-slate-100 dark:bg-slate-800/60 rounded-lg text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          <span className="w-10">{t('rank')}</span>
-                          <span className="flex-1 ml-3">{t('participant')}</span>
-                          <span className="w-20 text-right">{t('score')}</span>
-                        </div>
-                        {ranking.slice(3).map((item: any, idx: number) => (
-                          <div
-                            key={item.participant_id}
-                            className="flex items-center justify-between px-3 py-2.5 rounded-lg border bg-white/60 dark:bg-slate-900/20 border-slate-200 dark:border-slate-900"
-                          >
-                            <span className="w-10 text-base font-black text-slate-700 dark:text-slate-300">
-                              {idx + 4}
-                            </span>
-                            <span className="flex-1 ml-3 font-bold text-slate-800 dark:text-slate-200 truncate">
-                              {item.name}
-                              <span className="block text-[10px] sm:text-xs font-normal text-slate-400">
-                                {t('correctLabel')}: {item.correct}/{item.total}
-                              </span>
-                            </span>
-                            <span className="w-20 text-right font-black text-xl sm:text-2xl text-slate-900 dark:text-white">
-                              {formatPoints(item.points)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+      {view === 'waiting' ? (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 pt-4 pb-10 flex flex-col justify-center">
+          <div className="flex flex-col-reverse md:flex-row md:items-center gap-8 lg:gap-16">
+            <div className="flex-1 min-w-0">
+              <h1 className="text-[clamp(1.75rem,3.8vw,5rem)] font-semibold leading-[1.15] tracking-tight text-balance break-words">
+                {session.title}
+              </h1>
+              <p className={`mt-6 lg:mt-10 ${screenBody} leading-snug ${secondaryText}`}>{t('joinHint', { site })}</p>
+              <p className="mt-2 text-[clamp(3rem,8vw,10rem)] font-semibold leading-none tracking-wider">{code}</p>
             </div>
-          ) : activeQuestion ? (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-block text-[9px] sm:text-[10px] font-bold bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded uppercase tracking-wider mb-3">
-                  {activeQuestion.type === 'rating'
-                    ? t('typeRating')
-                    : activeQuestion.type === 'multiple_selection'
-                      ? t('typeMultiple')
-                      : activeQuestion.type === 'open_text'
-                        ? t('typeOpenText')
-                        : t('typeSingle')}
-                </span>
-                {timeLeft !== null && (
-                  <span
-                    className={`inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider mb-3 ${timeLeft > 0 ? 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400 animate-pulse' : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500'}`}
-                  >
-                    {timeLeft > 0 ? t('timeLeft', { time: timeLeft }) : t('timeUp')}
-                  </span>
-                )}
-              </div>
-              <h2 className="text-lg sm:text-2xl md:text-4xl font-extrabold leading-snug tracking-tight text-slate-900 dark:text-white">
-                {activeQuestion.title}
-              </h2>
-
-              <div className="bg-white/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-900 p-4 sm:p-6 md:p-8 rounded-2xl">
-                <div className="space-y-4 sm:space-y-6">
-                  {activeQuestion.type === 'open_text' ? (
-                    <WordCloudVisualizer
-                      words={resultsData?.words || []}
-                      responses={resultsData?.responses || []}
-                      totalVotes={totalVotes}
-                      isPresentation={true}
-                    />
-                  ) : activeQuestion.type === 'rating' ? (
-                    <div className="flex flex-col md:flex-row items-center justify-around gap-6 sm:gap-8">
-                      <div className="text-center md:border-r border-slate-200 dark:border-slate-800 md:pr-12 py-3">
-                        <p className="text-4xl sm:text-5xl md:text-6xl font-black text-slate-900 dark:text-white">
-                          {resultsData?.average_rating || 0}
-                        </p>
-                        <div className="flex justify-center gap-0.5 my-2 text-slate-400">
-                          {[1, 2, 3, 4, 5].map((s) => (
-                            <span
-                              key={s}
-                              className={`text-xl sm:text-2xl ${s <= Math.round(resultsData?.average_rating || 0) ? 'text-amber-400' : 'text-slate-200 dark:text-slate-800'}`}
-                            >
-                              <Star size={24} fill="currentColor" aria-hidden="true" />
-                            </span>
-                          ))}
-                        </div>
-                        <p className="text-[9px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-500 uppercase tracking-widest">
-                          {t('average')}
-                        </p>
-                      </div>
-
-                      <div className="flex-1 w-full space-y-2 sm:space-y-2.5">
-                        {[5, 4, 3, 2, 1].map((r) => {
-                          const count = resultsData?.results?.[r] || 0;
-                          const pct = totalVotes > 0 ? (count / totalVotes) * 100 : 0;
-                          return (
-                            <div key={r} className="flex items-center gap-2 sm:gap-4">
-                              <span className="w-10 sm:w-12 text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 text-right flex items-center justify-end gap-1">
-                                {r} <Star size={12} fill="currentColor" aria-hidden="true" />
-                              </span>
-                              <div className="flex-1 h-3 sm:h-4 bg-slate-100 dark:bg-slate-900 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-slate-400 dark:bg-slate-500 rounded-full bar-animate"
-                                  style={{ width: `${pct}%` }}
-                                ></div>
-                              </div>
-                              <span className="w-6 sm:w-8 text-right text-xs sm:text-sm font-black text-slate-700 dark:text-slate-400">
-                                {count}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-4 sm:space-y-5">
-                      {Object.entries(activeQuestion.options || {}).map(([key, label]) => {
-                        const count = resultsData?.results?.[key] || 0;
-                        const pct = totalVotes > 0 ? (count / totalVotes) * 100 : 0;
-                        return (
-                          <div key={key} className="space-y-1 sm:space-y-1.5">
-                            <div className="flex justify-between items-start gap-3">
-                              <span className="text-sm sm:text-base font-bold flex items-start text-slate-800 dark:text-slate-200 min-w-0 flex-1 leading-snug">
-                                <span className="inline-flex w-5 h-5 sm:w-6 sm:h-6 rounded bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-white text-[9px] sm:text-[10px] font-black items-center justify-center mr-2.5 uppercase shrink-0 border border-slate-300 dark:border-slate-700 mt-0.5">
-                                  {key}
-                                </span>
-                                <span className="break-words">{label as string}</span>
-                              </span>
-                              <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white ml-2 shrink-0 whitespace-nowrap pt-0.5">
-                                {count}{' '}
-                                <span className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-slate-500">
-                                  ({Math.round(pct)}%)
-                                </span>
-                              </span>
-                            </div>
-                            <div className="w-full h-3 sm:h-4 bg-slate-100 dark:bg-slate-950 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-slate-900 dark:bg-white rounded-full bar-animate"
-                                style={{ width: `${pct}%` }}
-                              ></div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="text-center py-12 sm:py-16">
-              <h2 className="text-base sm:text-xl font-bold text-slate-500 dark:text-slate-500">{t('waiting')}</h2>
-            </div>
-          )}
-
-          {/* Quiz joined participants (name cards) */}
-          {session.is_quiz && joined.length > 0 && (
-            <div className="mt-8 sm:mt-10">
-              <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2.5">
-                {t('joinedTitle')} · {joined.length}
-              </p>
-              <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                {joined.map((p) => (
-                  <span
-                    key={p.participant_id}
-                    className="inline-flex items-center gap-1.5 bg-white/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-full pl-1.5 pr-2.5 py-1 text-[10px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 shadow-sm animate-fade-in"
-                  >
-                    <span className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[8px] text-slate-500 dark:text-slate-300 font-black shrink-0">
-                      {p.name.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="max-w-[120px] sm:max-w-[160px] truncate">{p.name}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Area (Join instructions) */}
-        <div className="lg:col-span-4 h-full flex flex-col justify-center items-center lg:border-l border-slate-200 dark:border-slate-900 lg:pl-8">
-          <div className="bg-white/85 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-900 p-6 rounded-2xl text-center max-w-sm w-full flex flex-col items-center">
-            <h3 className="font-bold text-sm mb-4 tracking-tight text-slate-700 dark:text-slate-300">
-              {t('joinTitle')}
-            </h3>
-            <div className="bg-white p-4 rounded-xl mb-5 flex items-center justify-center border border-slate-100">
-              <QRCodeSVG value={joinUrl} size={150} />
-            </div>
-            <p className="text-slate-500 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider mb-1">
-              {t('joinLink')}
-            </p>
-            <p className="font-mono text-slate-800 dark:text-white text-[11px] font-medium break-all select-all mb-4 px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-900 rounded-lg w-full">
-              {joinUrl
-                ? joinUrl.replace(/^https?:\/\//, '')
-                : `${typeof window !== 'undefined' ? window.location.host : ''}/${locale}/join/${code}`}
-            </p>
-            <div className="w-full border-t border-slate-200 dark:border-slate-900 pt-4">
-              <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('sessionCode')}</p>
-              <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 rounded-lg w-full">
-                <p className="text-2xl font-bold tracking-widest text-slate-800 dark:text-white select-all">{code}</p>
-              </div>
+            <div className="w-full max-w-[min(38vw,60vh)] min-w-56 shrink-0 bg-white p-4 lg:p-6 rounded-2xl border border-slate-200">
+              <QRCodeSVG value={joinUrl} size={512} title={t('qrLabel')} className="block w-full h-auto" />
             </div>
           </div>
-        </div>
-      </main>
+          {joined.length > 0 && (
+            <div className="mt-8 lg:mt-10">
+              <p className={`mb-3 ${screenSmall} tabular-nums ${secondaryText}`}>
+                {t('joinedCount', { n: joined.length })}
+              </p>
+              {names(40)}
+            </div>
+          )}
+        </main>
+      ) : podium ? (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 pt-4 pb-10 flex flex-col justify-center">
+          <PresentationPodium
+            ranking={statsQuery.data?.leaderboard ?? []}
+            loading={statsQuery.isPending}
+            backLabel={selfPaced ? t('allQuestions') : t('showResult')}
+            onBack={() => switchPodium(false)}
+          />
+        </main>
+      ) : (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 pt-4 lg:pt-[5vh] pb-10 flex flex-col lg:flex-row lg:items-start gap-10 lg:gap-16">
+          <div className="flex-1 min-w-0">
+            {question ? (
+              <>
+                {selfPaced && (
+                  <button type="button" onClick={() => setPickedId(null)} className={`${btnSecondary} mb-6`}>
+                    <ArrowLeft size={16} strokeWidth={1.5} /> {t('allQuestions')}
+                  </button>
+                )}
+                <PresentationQuestion
+                  key={questionId}
+                  question={question}
+                  number={questions.findIndex((q) => q.id === questionId) + 1}
+                  total={questions.length}
+                  data={resultsQuery.data}
+                  hideResults={hideResults}
+                  correctAnswers={statsOf(questionId)?.correct_answer ?? null}
+                  joinedCount={joined.length}
+                  closed={!isOpen}
+                  timer={timer}
+                />
+                {isOpen && !selfPaced && joined.length > 0 && (
+                  <div className="mt-[clamp(1.25rem,4vh,3rem)]">{names(12)}</div>
+                )}
+              </>
+            ) : selfPaced ? (
+              <section>
+                <h1 className="text-[clamp(1.75rem,3.8vw,5rem)] font-semibold leading-[1.15] tracking-tight">
+                  {t('allQuestions')}
+                </h1>
+                <p className={`mt-3 ${screenBody} ${secondaryText}`}>
+                  {isOpen ? t('overviewHint') : t('votingClosed')}
+                </p>
+                <ol className="mt-8 divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
+                  {questions.map((q, index) => (
+                    <li key={q.id}>
+                      <button
+                        type="button"
+                        onClick={() => setPickedId(q.id)}
+                        className={`w-full flex items-center gap-4 py-4 text-left rounded-lg ${screenBody} leading-snug hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors ${focusRing}`}
+                      >
+                        <KeyTile large>{index + 1}</KeyTile>
+                        <span className="flex-1 min-w-0 break-words">{q.title}</span>
+                        <span className={`shrink-0 tabular-nums ${screenSmall} ${secondaryText}`}>
+                          {t('answered', { n: statsOf(q.id)?.total_answers ?? 0 })}
+                        </span>
+                        <ChevronRight size={20} strokeWidth={1.5} className="shrink-0 text-slate-500" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+            {quizEnded && (
+              <button type="button" onClick={() => switchPodium(true)} className={`${btnPrimary} mt-6`}>
+                <Trophy size={16} strokeWidth={1.5} /> {t('showPodium')}
+              </button>
+            )}
+          </div>
 
-      {/* Footer */}
-      <footer className="py-4 text-center text-[9px] font-bold text-slate-500 dark:text-slate-600 uppercase tracking-wider border-t border-slate-200 dark:border-slate-900">
-        LivePoll Presenter
-      </footer>
-
-      {/* Winner fireworks */}
-      {bursts.map((b) => (
-        <Fireworks key={b.id} size={b.size} />
-      ))}
+          <aside className="shrink-0 w-full max-w-56 lg:max-w-none lg:w-[clamp(13rem,19vw,24rem)]">
+            <div className="bg-white p-3 lg:p-4 rounded-2xl border border-slate-200">
+              <QRCodeSVG value={joinUrl} size={512} title={t('qrLabel')} className="block w-full h-auto" />
+            </div>
+            <p className={`mt-4 text-[clamp(1rem,1.3vw,1.75rem)] leading-snug text-pretty ${secondaryText}`}>
+              {t('joinHint', { site })}
+            </p>
+            <p className="mt-1 text-[clamp(2rem,3.4vw,4.25rem)] font-semibold leading-tight tracking-wider">{code}</p>
+          </aside>
+        </main>
+      )}
     </div>
   );
 };

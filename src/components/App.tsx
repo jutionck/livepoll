@@ -71,7 +71,7 @@ export default function App() {
   const presentMatch = pathname.match(/^\/present\/([A-Za-z0-9]+)$/);
   if (presentMatch) {
     const code = presentMatch[1].toUpperCase();
-    return <Presentation code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
+    return <Presentation key={code} code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
   }
 
   const joinMatch = pathname.match(/^\/join\/([A-Za-z0-9]+)$/);

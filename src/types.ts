@@ -8,6 +8,8 @@ export interface Question {
   timer?: number | null;
   votes?: Record<string, any>;
   correct_answer?: string[] | null;
+  // The public session only tells whether a question has a correct answer
+  has_answer?: boolean;
 }
 
 export interface Session {
