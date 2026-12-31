@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
+import { isHostAuthorized } from '@/lib/host-auth';
+import { sortQuestions } from '@/lib/questions';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import crypto from 'crypto';
 
@@ -13,7 +15,6 @@ export async function POST(request: Request) {
   try {
     const { code, host_id, auth_token } = await request.json();
     const originalCode = String(code || '').toUpperCase();
-    const tokenHeader = request.headers.get('X-Host-Token') || '';
 
     if (!originalCode) {
       return err('DATA_INCOMPLETE', 400, lang);
@@ -24,15 +25,11 @@ export async function POST(request: Request) {
       return err('SESSION_NOT_FOUND', 404, lang);
     }
 
-    const hash = crypto.createHash('sha256').update(tokenHeader).digest('hex');
-    if (hash !== original.hostTokenHash) {
+    if (!(await isHostAuthorized(original, request))) {
       return err('ACCESS_DENIED', 403, lang);
     }
 
-    const questions = await prisma.question.findMany({
-      where: { sessionCode: originalCode },
-      orderBy: { qId: 'asc' },
-    });
+    const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: originalCode } }));
     if (questions.length === 0) {
       return err('DATA_INCOMPLETE', 400, lang);
     }

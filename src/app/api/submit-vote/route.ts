@@ -3,19 +3,31 @@ import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
 import { rateLimit, getClientIp } from '@/lib/rate-limit';
 import { hasOffensiveContent } from '@/lib/moderation';
+import { getResponseMs } from '@/lib/quiz-scoring';
+
+// A whole room often shares one public IP (venue or campus WiFi), so the per-IP
+// ceiling is only a flood guard. The per-participant limit does the real work.
+const VOTES_PER_MINUTE_PER_IP = 3000;
+const VOTES_PER_MINUTE_PER_PARTICIPANT = 30;
 
 export async function POST(request: Request) {
   const lang = getLang(request);
-  // Rate limit: 30 votes per minute per IP
-  if (!rateLimit(`vote:${getClientIp(request)}`, 30, 60_000)) {
+  const ip = getClientIp(request);
+  if (!rateLimit(`vote:${ip}`, VOTES_PER_MINUTE_PER_IP, 60_000)) {
     return err('RATE_LIMIT', 429, lang);
   }
 
   try {
-    const { code, question_id, participant_id, participant_name, vote } = await request.json();
+    const { code, question_id, participant_name, ...body } = await request.json();
+    const participant_id = String(body.participant_id || '').slice(0, 100);
+    let vote = body.vote;
 
     if (!code || !question_id || !participant_id || vote === undefined) {
       return err('DATA_INCOMPLETE', 400, lang);
+    }
+
+    if (!rateLimit(`vote:${ip}:${participant_id}`, VOTES_PER_MINUTE_PER_PARTICIPANT, 60_000)) {
+      return err('RATE_LIMIT', 429, lang);
     }
 
     const session = await prisma.session.findUnique({ where: { code: code.toUpperCase() } });
@@ -62,6 +74,8 @@ export async function POST(request: Request) {
           return err('INVALID_ANSWER', 400, lang);
         }
       }
+      // Each option counts once per participant
+      vote = [...new Set(vote)];
     } else if (question.type === 'rating') {
       const voteNum = parseInt(String(vote), 10);
       if (isNaN(voteNum) || voteNum < 1 || voteNum > 5) {
@@ -90,6 +104,7 @@ export async function POST(request: Request) {
     const hasChanged = !existingVote || JSON.stringify(existingVote.vote) !== JSON.stringify(vote);
 
     if (hasChanged) {
+      const responseMs = getResponseMs(session, question.timer);
       await prisma.vote.upsert({
         where: {
           sessionCode_questionId_participantId: {
@@ -98,13 +113,14 @@ export async function POST(request: Request) {
             participantId: participant_id,
           },
         },
-        update: { vote },
+        update: { vote, responseMs },
         create: {
           sessionCode: code.toUpperCase(),
           questionId: question_id,
           participantId: participant_id,
           participantName: participant_name ? String(participant_name).slice(0, 100) : null,
           vote,
+          responseMs,
         },
       });
     }

@@ -254,10 +254,15 @@ export const JoinSession: React.FC<JoinSessionProps> = ({ code, navigate, theme,
   const handleSelfPacedNext = async () => {
     if (submitting || !activeQuestion) return;
 
-    if (selectedVote !== null && (!Array.isArray(selectedVote) || selectedVote.length > 0)) {
+    const isUnanswered =
+      selectedVote === null ||
+      (typeof selectedVote === 'string' && !selectedVote.trim()) ||
+      (Array.isArray(selectedVote) && selectedVote.length === 0);
+
+    if (!isUnanswered) {
       setSubmitting(true);
       try {
-        await apiFetch(`${API_BASE_URL}/submit-vote`, {
+        const response = await apiFetch(`${API_BASE_URL}/submit-vote`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -268,13 +273,17 @@ export const JoinSession: React.FC<JoinSessionProps> = ({ code, navigate, theme,
             vote: selectedVote,
           }),
         });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('sendError'));
         localStorage.setItem(
           `vote_${code}_${activeQuestion.id}`,
           JSON.stringify({ vote: selectedVote, submitted: true, version: session?.version }),
         );
         setHasVoted(true);
       } catch (err: any) {
-        console.error(err);
+        // Stay on this question so the answer can be sent again
+        alert(err.message || t('sendError'));
+        return;
       } finally {
         setSubmitting(false);
       }

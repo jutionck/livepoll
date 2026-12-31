@@ -123,6 +123,9 @@ export const ResultsPage: React.FC<Props> = ({ code, navigate, theme, toggleThem
             <h2 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-4 flex items-center gap-2">
               <Trophy size={14} className="text-amber-400" /> {t('scoreboard')}
             </h2>
+            {data.scores_pending && (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">{t('scoresPending')}</p>
+            )}
             {leaderboard.length === 0 ? (
               <Empty text={t('noData')} />
             ) : (
@@ -195,7 +198,7 @@ const QuestionStat = ({ q, index, t }: { q: any; index: number; t: any }) => {
         {q.title}
         <small className="ml-2 text-[9px] text-slate-400 uppercase">
           {q.total_answers} {t('responses')}
-          {q.has_answer && (
+          {q.correct_count !== null && q.has_answer && (
             <span className="ml-1 inline-flex items-center gap-0.5">
               · <Check size={10} aria-hidden="true" /> {q.correct_count}
             </span>

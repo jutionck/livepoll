@@ -395,6 +395,7 @@
     "scoreboard": "Scoreboard",
     "questionBreakdown": "Question Breakdown",
     "noData": "No results yet.",
+    "scoresPending": "Scores and correct answers appear once voting closes.",
     "shareLink": "Share Link",
     "exportResults": "Export Excel",
     "copied": "Copied!",

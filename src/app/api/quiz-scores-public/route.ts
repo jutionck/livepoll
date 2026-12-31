@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
+import { isAnswerRevealed, isQuestionOpen, publicParticipantId, sortQuestions } from '@/lib/questions';
+import { isCorrectVote, scoreVote } from '@/lib/quiz-scoring';
 
 export async function GET(request: Request) {
   const lang = getLang(request);
@@ -17,30 +19,22 @@ export async function GET(request: Request) {
       return err('SESSION_NOT_FOUND', 404, lang);
     }
 
-    const questions = await prisma.question.findMany({
-      where: { sessionCode: code },
-      orderBy: { qId: 'asc' },
-    });
+    const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: code } }));
 
     const votes = await prisma.vote.findMany({
       where: { sessionCode: code },
     });
 
     const isQuiz = questions.some((q) => q.correctAnswer);
+    // Scores for a question that is still open would reveal its correct answer
+    const scoresPending = questions.some((q) => q.correctAnswer && isQuestionOpen(session, q.qId));
 
     const participantMap = new Map<string, { name: string; correct: number; total: number; points: number }>();
 
-    const computePoints = (question: (typeof questions)[number], isCorrect: boolean, vote: (typeof votes)[number]) => {
-      if (!isCorrect) return 0;
-      const timer = question.timer;
-      const activatedAt = session.activeQuestionActivatedAt;
-      if (!timer || !activatedAt) return 1000;
-      const elapsed = Math.max(0, Math.min(timer, vote.updatedAt.getTime() / 1000 - activatedAt));
-      const factor = Math.max(0.1, 1 - elapsed / timer);
-      return Math.round(1000 * factor);
-    };
-
     votes.forEach((v) => {
+      const question = questions.find((q) => q.qId === v.questionId);
+      if (question?.correctAnswer && isQuestionOpen(session, question.qId)) return;
+
       const entry = participantMap.get(v.participantId) || {
         name: v.participantName || 'Tanpa Nama',
         correct: 0,
@@ -48,17 +42,11 @@ export async function GET(request: Request) {
         points: 0,
       };
 
-      const question = questions.find((q) => q.qId === v.questionId);
       if (question?.correctAnswer) {
         entry.total++;
-        const correctArr = JSON.parse(JSON.stringify(question.correctAnswer)) as string[];
-        const correctSet = new Set<string>(correctArr);
-        const voteVal = JSON.parse(JSON.stringify(v.vote)) as string | string[];
-        const voteSet = new Set<string>(Array.isArray(voteVal) ? voteVal : [voteVal]);
-
-        const isCorrect = correctSet.size === voteSet.size && [...correctSet].every((x) => voteSet.has(x));
+        const { isCorrect, points } = scoreVote(question, v, session.activeQuestionActivatedAt);
         if (isCorrect) entry.correct++;
-        entry.points += computePoints(question, isCorrect, v);
+        entry.points += points;
       }
 
       participantMap.set(v.participantId, entry);
@@ -66,7 +54,7 @@ export async function GET(request: Request) {
 
     const leaderboard = [...participantMap.entries()]
       .map(([participantId, data]) => ({
-        participant_id: participantId,
+        participant_id: publicParticipantId(code, participantId),
         name: data.name,
         correct: data.correct,
         total: data.total,
@@ -84,21 +72,16 @@ export async function GET(request: Request) {
       });
 
       let correctArr: string[] | null = null;
-      if (q.correctAnswer) {
+      if (q.correctAnswer && isAnswerRevealed(session, q.qId, qVotes.length)) {
         correctArr = JSON.parse(JSON.stringify(q.correctAnswer)) as string[];
       }
 
-      let correctCount = 0;
       qVotes.forEach((v) => {
         const raw = JSON.parse(JSON.stringify(v.vote)) as string | string[];
         const arr = Array.isArray(raw) ? raw : [raw];
         arr.forEach((k) => {
           if (k in counts) counts[k]++;
         });
-        if (correctArr) {
-          const set = new Set(arr);
-          if (correctArr.length === set.size && correctArr.every((x) => set.has(x))) correctCount++;
-        }
       });
 
       const labels = Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, String(v)]));
@@ -110,7 +93,7 @@ export async function GET(request: Request) {
         has_answer: !!q.correctAnswer,
         correct_answer: correctArr ? correctArr.map((k) => labels[k] || k) : null,
         total_answers: qVotes.length,
-        correct_count: correctCount,
+        correct_count: correctArr ? qVotes.filter((v) => isCorrectVote(correctArr, v.vote)).length : null,
         options: Object.entries(opts).map(([k, label]) => ({
           key: k,
           label: String(label),
@@ -123,6 +106,7 @@ export async function GET(request: Request) {
       code,
       title: session.title,
       is_quiz: isQuiz,
+      scores_pending: scoresPending,
       leaderboard,
       question_stats: questionStats,
     });

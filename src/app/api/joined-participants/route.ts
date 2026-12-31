@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
+import { publicParticipantId } from '@/lib/questions';
 
 export async function GET(request: Request) {
   const lang = getLang(request);
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       count: joined.length,
       participants: joined.map((j) => ({
-        participant_id: j.participantId,
+        participant_id: publicParticipantId(code, j.participantId),
         name: j.participantName || 'Tanpa Nama',
         joined_at: j.createdAt,
       })),

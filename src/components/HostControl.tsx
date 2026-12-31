@@ -67,11 +67,13 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const [expandedParticipant, setExpandedParticipant] = useState<string | null>(null);
 
   const [hostToken, setHostToken] = useState<string | null>(null);
+  const [accountToken, setAccountToken] = useState('');
   const [manualTokenInput, setManualTokenInput] = useState('');
   const [showTokenModal, setShowTokenModal] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    setAccountToken(getAuthToken());
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token') || params.get('host_token');
     if (urlToken) {
@@ -86,6 +88,12 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
 
   const hostTokenSafe = hostToken || '';
 
+  // A host is authorized by the session token, or by the account that owns the session
+  const hostHeaders = (): Record<string, string> => ({
+    ...(hostTokenSafe && { 'X-Host-Token': hostTokenSafe }),
+    ...(accountToken && { 'X-Host-Account-Token': accountToken }),
+  });
+
   const showNotification = (message: string, type: 'error' | 'success' = 'error') => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 3000);
@@ -93,16 +101,13 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
 
   // Session query with 2s polling
   const fetchSession = async (): Promise<Session> => {
-    const headers: Record<string, string> = {
-      'X-Require-Host': '1',
-    };
-    if (hostTokenSafe) headers['X-Host-Token'] = hostTokenSafe;
-    const accountToken = getAuthToken();
-    if (accountToken) headers['X-Host-Account-Token'] = accountToken;
-
-    const res = await apiFetch(`${API_BASE_URL}/get-session?code=${code}`, { headers });
+    const res = await apiFetch(`${API_BASE_URL}/get-session?code=${code}`, {
+      headers: { 'X-Require-Host': '1', ...hostHeaders() },
+    });
     const data = await res.json();
-    if (!res.ok || !data.is_host) throw new Error(data.error || t('errorToken'));
+    if (!res.ok || !data.is_host) {
+      throw Object.assign(new Error(data.error || t('errorToken')), { status: res.status });
+    }
     if (data.title) {
       document.title = `LivePoll Host | ${data.title} (${code})`;
     }
@@ -110,10 +115,11 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   };
 
   const sessionQuery = useQuery({
-    queryKey: ['session', code, hostTokenSafe],
+    queryKey: ['session', code, hostTokenSafe, accountToken],
     queryFn: fetchSession,
-    refetchInterval: 2000,
-    enabled: !!hostTokenSafe || !!getAuthToken(),
+    // Retrying a rejected token is pointless, wait for a new token or login instead
+    refetchInterval: (query) => ((query.state.error as { status?: number } | null)?.status === 403 ? false : 2000),
+    enabled: !!hostTokenSafe || !!accountToken,
     retry: false,
   });
 
@@ -241,14 +247,9 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   };
 
   const apiPost = async (endpoint: string, body: any) => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (hostTokenSafe) headers['X-Host-Token'] = hostTokenSafe;
-    const accountToken = getAuthToken();
-    if (accountToken) headers['X-Host-Account-Token'] = accountToken;
-
     const res = await apiFetch(`${API_BASE_URL}/${endpoint}`, {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json', ...hostHeaders() },
       body: JSON.stringify(body),
     });
     const data = await res.json();
@@ -369,7 +370,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const exportAllResults = async () => {
     try {
       const res = await apiFetch(`${API_BASE_URL}/export-results?code=${code}`, {
-        headers: { 'X-Host-Token': hostTokenSafe },
+        headers: hostHeaders(),
       });
       if (!res.ok) throw new Error(await dataError(res));
       const blob = await res.blob();
@@ -389,7 +390,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const exportExcel = async () => {
     try {
       const res = await apiFetch(`${API_BASE_URL}/quiz-scores?code=${code}&format=xls`, {
-        headers: { 'X-Host-Token': hostTokenSafe },
+        headers: hostHeaders(),
       });
       if (!res.ok) throw new Error(await dataError(res));
       const blob = await res.blob();
@@ -418,7 +419,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const fetchLeaderboard = async () => {
     try {
       const res = await apiFetch(`${API_BASE_URL}/quiz-scores?code=${code}`, {
-        headers: { 'X-Host-Token': hostTokenSafe },
+        headers: hostHeaders(),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal.');
@@ -433,11 +434,11 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     try {
       const res = await apiFetch(`${API_BASE_URL}/clone-session`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Host-Token': hostTokenSafe },
+        headers: { 'Content-Type': 'application/json', ...hostHeaders() },
         body: JSON.stringify({
           code,
           host_id: getHostId(),
-          auth_token: getAuthToken() || undefined,
+          auth_token: accountToken || undefined,
         }),
       });
       const data = await res.json();
@@ -459,7 +460,9 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   };
 
   const queryError = sessionQuery.error as Error | null;
-  const accessError = hostToken === null ? '' : !hostToken ? t('errorToken') : queryError?.message || '';
+  const hasCredentials = !!hostTokenSafe || !!accountToken;
+  // Keep the gate mounted while it retries, otherwise the token input and login form would reset
+  const needsAccess = !hasCredentials || !!queryError || (!session && sessionQuery.errorUpdateCount > 0);
 
   if (hostToken === null) {
     return (
@@ -472,7 +475,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     );
   }
 
-  if (accessError) {
+  if (needsAccess) {
     return (
       <div className="min-h-screen bg-dots flex flex-col font-sans">
         {/* Top Navbar */}
@@ -546,6 +549,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
               <HostAuth
                 compact
                 onAuthChange={() => {
+                  setAccountToken(getAuthToken());
                   queryClient.invalidateQueries({ queryKey: ['session', code] });
                 }}
               />
@@ -602,14 +606,16 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
           </div>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end shrink-0">
-          <button
-            onClick={() => setShowTokenModal(true)}
-            className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
-            title={t('tokenModalTitle')}
-          >
-            <Key size={12} />
-            <span className="hidden sm:inline">{t('tokenModalTitle')}</span>
-          </button>
+          {hostTokenSafe && (
+            <button
+              onClick={() => setShowTokenModal(true)}
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+              title={t('tokenModalTitle')}
+            >
+              <Key size={12} />
+              <span className="hidden sm:inline">{t('tokenModalTitle')}</span>
+            </button>
+          )}
           <button
             onClick={handleTogglePaceMode}
             className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
@@ -815,17 +821,19 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
                     role="menu"
                     className="absolute right-0 top-full z-30 mt-1.5 min-w-52 overflow-hidden rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowCopyMenu(false);
-                        handleCopyHostLink();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                    >
-                      <Key size={13} /> {t('copyHostLink')}
-                    </button>
+                    {hostTokenSafe && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowCopyMenu(false);
+                          handleCopyHostLink();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <Key size={13} /> {t('copyHostLink')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       role="menuitem"

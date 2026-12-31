@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
-import crypto from 'crypto';
+import { isHostAuthorized } from '@/lib/host-auth';
+import { isAnswerRevealed, sortQuestions } from '@/lib/questions';
+import { scoreVote } from '@/lib/quiz-scoring';
 
 export async function GET(request: Request) {
   const lang = getLang(request);
@@ -19,18 +21,14 @@ export async function GET(request: Request) {
       return err('SESSION_NOT_FOUND', 404, lang);
     }
 
-    // Check host token if provided
-    if (tokenHeader) {
-      const hash = crypto.createHash('sha256').update(tokenHeader).digest('hex');
-      if (hash !== session.hostTokenHash) {
-        return err('ACCESS_DENIED', 403, lang);
-      }
+    // The public results page exports without a token and only gets the summary
+    // sheet. Per-participant names, answers and scores are for the host.
+    const isHost = await isHostAuthorized(session, request);
+    if (tokenHeader && !isHost) {
+      return err('ACCESS_DENIED', 403, lang);
     }
 
-    const questions = await prisma.question.findMany({
-      where: { sessionCode: code },
-      orderBy: { createdAt: 'asc' },
-    });
+    const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: code } }));
 
     const votes = await prisma.vote.findMany({
       where: { sessionCode: code },
@@ -483,11 +481,9 @@ export async function GET(request: Request) {
           }
         });
 
-        const correctArr = q.correctAnswer
-          ? Array.isArray(q.correctAnswer)
-            ? q.correctAnswer
-            : [q.correctAnswer]
-          : [];
+        const showKey = isHost || isAnswerRevealed(session, q.qId, totalV);
+        const correctArr =
+          q.correctAnswer && showKey ? (Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer]) : [];
         const correctSet = new Set<string>((correctArr as string[]).map(String));
 
         Object.entries(options).forEach(([k, label]) => {
@@ -525,16 +521,6 @@ export async function GET(request: Request) {
     });
 
     // --- SHEET 2: DETAIL RESPON PESERTA ---
-    const computePoints = (question: (typeof questions)[number], isCorrect: boolean, vote: (typeof votes)[number]) => {
-      if (!isCorrect) return 0;
-      const timer = question.timer;
-      const activatedAt = session.activeQuestionActivatedAt;
-      if (!timer || !activatedAt) return 1000;
-      const elapsed = Math.max(0, Math.min(timer, vote.updatedAt.getTime() / 1000 - activatedAt));
-      const factor = Math.max(0.1, 1 - elapsed / timer);
-      return Math.round(1000 * factor);
-    };
-
     const sheet2Cols = `
   <Column ss:Width="40"/>
   <Column ss:Width="130"/>
@@ -584,12 +570,7 @@ export async function GET(request: Request) {
       let isCorrect = false;
       let points = 0;
       if (q?.correctAnswer) {
-        const correctArr = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer];
-        const correctSet = new Set<string>((correctArr as string[]).map(String));
-        const voteVal = Array.isArray(v.vote) ? v.vote : [v.vote];
-        const voteSet = new Set<string>(voteVal.map(String));
-        isCorrect = correctSet.size === voteSet.size && [...correctSet].every((x) => voteSet.has(x));
-        points = computePoints(q, isCorrect, v);
+        ({ isCorrect, points } = scoreVote(q, v, session.activeQuestionActivatedAt));
       }
 
       detailRows.push(
@@ -647,16 +628,11 @@ export async function GET(request: Request) {
         };
 
         entry.total++;
-        const correctArr = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer];
-        const correctSet = new Set<string>((correctArr as string[]).map(String));
-        const voteVal = Array.isArray(v.vote) ? v.vote : [v.vote];
-        const voteSet = new Set<string>(voteVal.map(String));
-        const isCorrect = correctSet.size === voteSet.size && [...correctSet].every((x) => voteSet.has(x));
-
+        const { isCorrect, points } = scoreVote(q, v, session.activeQuestionActivatedAt);
         if (isCorrect) {
           entry.correct++;
         }
-        entry.points += computePoints(q, isCorrect, v);
+        entry.points += points;
         participantScores.set(v.participantId, entry);
       });
 
@@ -709,8 +685,7 @@ export async function GET(request: Request) {
       `</DocumentProperties>` +
       stylesXml +
       sheet('Ringkasan Polling', sheet1Cols, summaryRows.join('')) +
-      sheet('Detail Respon Peserta', sheet2Cols, detailRows.join('')) +
-      (quizLeaderboardSheet || '') +
+      (isHost ? sheet('Detail Respon Peserta', sheet2Cols, detailRows.join('')) + quizLeaderboardSheet : '') +
       `</Workbook>`;
 
     const slug =

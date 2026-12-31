@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
-import crypto from 'crypto';
+import { isHostAuthorized } from '@/lib/host-auth';
+import { sortQuestions } from '@/lib/questions';
+import { isCorrectVote, scoreVote } from '@/lib/quiz-scoring';
 
 export async function GET(request: Request) {
   const lang = getLang(request);
   try {
     const { searchParams } = new URL(request.url);
     const code = searchParams.get('code')?.toUpperCase();
-    const tokenHeader = request.headers.get('X-Host-Token') || '';
 
     if (!code) {
       return err('CODE_REQUIRED', 400, lang);
@@ -19,15 +20,11 @@ export async function GET(request: Request) {
       return err('SESSION_NOT_FOUND', 404, lang);
     }
 
-    const hash = crypto.createHash('sha256').update(tokenHeader).digest('hex');
-    if (hash !== session.hostTokenHash) {
+    if (!(await isHostAuthorized(session, request))) {
       return err('ACCESS_DENIED', 403, lang);
     }
 
-    const questions = await prisma.question.findMany({
-      where: { sessionCode: code },
-      orderBy: { qId: 'asc' },
-    });
+    const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: code } }));
 
     const votes = await prisma.vote.findMany({
       where: { sessionCode: code },
@@ -52,17 +49,6 @@ export async function GET(request: Request) {
       }
     >();
 
-    // Kahoot-style: faster correct answers earn more points (up to 1000)
-    const computePoints = (question: (typeof questions)[number], isCorrect: boolean, vote: (typeof votes)[number]) => {
-      if (!isCorrect) return 0;
-      const timer = question.timer;
-      const activatedAt = session.activeQuestionActivatedAt;
-      if (!timer || !activatedAt) return 1000;
-      const elapsed = Math.max(0, Math.min(timer, vote.updatedAt.getTime() / 1000 - activatedAt));
-      const factor = Math.max(0.1, 1 - elapsed / timer);
-      return Math.round(1000 * factor);
-    };
-
     votes.forEach((v) => {
       const entry = participantMap.get(v.participantId) || {
         name: v.participantName || 'Tanpa Nama',
@@ -83,14 +69,10 @@ export async function GET(request: Request) {
       if (question?.correctAnswer) {
         entry.total++;
         const correctArr = JSON.parse(JSON.stringify(question.correctAnswer)) as string[];
-        const correctSet = new Set<string>(correctArr);
         const voteVal = JSON.parse(JSON.stringify(v.vote)) as string | string[];
-        const voteSet = new Set<string>(Array.isArray(voteVal) ? voteVal : [voteVal]);
 
-        const isCorrect = correctSet.size === voteSet.size && [...correctSet].every((x) => voteSet.has(x));
+        const { isCorrect, points } = scoreVote(question, v, session.activeQuestionActivatedAt);
         if (isCorrect) entry.correct++;
-
-        const points = computePoints(question, isCorrect, v);
         entry.points += points;
 
         const labels = Object.fromEntries(
@@ -126,18 +108,7 @@ export async function GET(request: Request) {
     // Question stats
     const questionStats = questions.map((q) => {
       const qVotes = votes.filter((v) => v.questionId === q.qId);
-      let correctCount = 0;
-      if (q.correctAnswer) {
-        const correctArr = JSON.parse(JSON.stringify(q.correctAnswer)) as string[];
-        const correctSet = new Set<string>(correctArr);
-        qVotes.forEach((v) => {
-          const voteRaw = JSON.parse(JSON.stringify(v.vote)) as string | string[];
-          const voteSet = new Set<string>(Array.isArray(voteRaw) ? voteRaw : [voteRaw]);
-          if (correctSet.size === voteSet.size && [...correctSet].every((x) => voteSet.has(x))) {
-            correctCount++;
-          }
-        });
-      }
+      const correctCount = q.correctAnswer ? qVotes.filter((v) => isCorrectVote(q.correctAnswer, v.vote)).length : 0;
       return {
         question_id: q.qId,
         title: q.title,

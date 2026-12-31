@@ -8,8 +8,21 @@ interface Bucket {
 
 const buckets = new Map<string, Bucket>();
 
+const SWEEP_INTERVAL_MS = 60_000;
+let nextSweepAt = 0;
+
+// Drop expired buckets so per-participant keys do not pile up in memory
+function sweepExpired(now: number) {
+  if (now < nextSweepAt) return;
+  nextSweepAt = now + SWEEP_INTERVAL_MS;
+  for (const [key, bucket] of buckets) {
+    if (now > bucket.resetAt) buckets.delete(key);
+  }
+}
+
 export function rateLimit(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
+  sweepExpired(now);
   const bucket = buckets.get(key);
 
   if (!bucket || now > bucket.resetAt) {
