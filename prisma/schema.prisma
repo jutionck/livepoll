@@ -81,6 +81,7 @@ model Vote {
   participantId   String   @map("participant_id") @db.VarChar(100)
   participantName String?  @map("participant_name") @db.VarChar(100)
   vote            Json
+  responseMs      Int?     @map("response_ms")
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   session Session @relation(fields: [sessionCode], references: [code], onDelete: Cascade)

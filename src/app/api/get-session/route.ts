@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { getLang, msg, err } from '@/lib/api-errors';
 import { isHostAuthorized } from '@/lib/host-auth';
+import { sortQuestions } from '@/lib/questions';
 
 export async function GET(request: Request) {
   const lang = getLang(request);
@@ -33,10 +34,7 @@ export async function GET(request: Request) {
 
     if (isHost) {
       // Get all questions
-      const questions = await prisma.question.findMany({
-        where: { sessionCode: code },
-        orderBy: { qId: 'asc' },
-      });
+      const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: code } }));
 
       const questionsMap: Record<string, any> = {};
 
@@ -65,10 +63,7 @@ export async function GET(request: Request) {
         is_host: true,
       });
     } else {
-      const questions = await prisma.question.findMany({
-        where: { sessionCode: code },
-        orderBy: { qId: 'asc' },
-      });
+      const questions = sortQuestions(await prisma.question.findMany({ where: { sessionCode: code } }));
 
       const isQuiz = questions.some((q) => q.correctAnswer);
       const questionsMap: Record<string, any> = {};
