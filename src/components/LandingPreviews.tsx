@@ -108,7 +108,7 @@ export const EditorPreview: React.FC = () => {
         </div>
         {options.slice(0, 3).map((label, i) => (
           <div key={label} className="flex items-center gap-2">
-            <KeyTile>{OPTION_KEYS[i].toUpperCase()}</KeyTile>
+            <KeyTile color={optionColor(OPTION_KEYS[i]).tile}>{OPTION_KEYS[i].toUpperCase()}</KeyTile>
             <div className={`${field} flex-1 min-w-0`}>
               <span className="truncate">{label}</span>
             </div>
