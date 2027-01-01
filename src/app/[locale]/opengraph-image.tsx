@@ -6,7 +6,12 @@ export const alt = 'LivePoll';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-const BARS = [44, 29, 17];
+// In the colors of the answer options, see optionColors.ts
+const BARS = [
+  { pct: 44, color: '#3b82f6' },
+  { pct: 29, color: '#f59e0b' },
+  { pct: 17, color: '#8b5cf6' },
+];
 
 // Preview image shown when a link to the site is shared (WhatsApp, LinkedIn, X)
 export default async function OpengraphImage({ params }: { params: Promise<{ locale: string }> }) {
@@ -53,11 +58,11 @@ export default async function OpengraphImage({ params }: { params: Promise<{ loc
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {BARS.map((pct, i) => (
+        {BARS.map(({ pct, color }, i) => (
           <div key={pct} style={{ display: 'flex', alignItems: 'center', marginTop: i === 0 ? 0 : 20 }}>
             <div style={{ display: 'flex', width: 340, fontSize: 28, color: '#cbd5e1' }}>{options[i]}</div>
             <div style={{ display: 'flex', flex: 1, height: 24, borderRadius: 12, background: '#1e293b' }}>
-              <div style={{ width: `${pct}%`, height: 24, borderRadius: 12, background: '#f8fafc' }} />
+              <div style={{ width: `${pct}%`, height: 24, borderRadius: 12, background: color }} />
             </div>
             <div style={{ display: 'flex', width: 100, justifyContent: 'flex-end', fontSize: 28 }}>{`${pct}%`}</div>
           </div>
