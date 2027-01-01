@@ -1,4 +1,5 @@
 import React from 'react';
+import { screenSmall } from './ui';
 
 const TONES = {
   default: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200',
@@ -7,12 +8,13 @@ const TONES = {
 };
 
 // The lettered tile participants see next to every answer option
-export const KeyTile: React.FC<{ children: React.ReactNode; tone?: keyof typeof TONES }> = ({
+export const KeyTile: React.FC<{ children: React.ReactNode; tone?: keyof typeof TONES; large?: boolean }> = ({
   children,
   tone = 'default',
+  large = false,
 }) => (
   <span
-    className={`inline-flex w-6 h-6 rounded-md border text-xs font-semibold items-center justify-center shrink-0 tabular-nums transition-colors ${TONES[tone]}`}
+    className={`inline-flex ${large ? `w-[clamp(2.5rem,3.1vw,4rem)] h-[clamp(2.5rem,3.1vw,4rem)] rounded-lg ${screenSmall}` : 'w-6 h-6 rounded-md text-xs'} border font-semibold items-center justify-center shrink-0 tabular-nums transition-colors ${TONES[tone]}`}
   >
     {children}
   </span>

@@ -62,6 +62,8 @@ interface Toast {
 }
 
 const AUTO_NEXT_SECONDS = 3;
+// The presentation screen shows the correct answer after a quiz question, so leave time to read it
+const AUTO_NEXT_QUIZ_SECONDS = 8;
 const TYPE_LABELS: Record<QuestionType, string> = {
   multiple_choice: 'typeSingle',
   multiple_selection: 'typeMultiple',
@@ -230,10 +232,10 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
 
   // Short countdown before the next question opens. It follows the clock because
   // browsers slow down timers while the panel is in the background.
-  const scheduleAutoNext = (next: { id: string; title: string }) => {
+  const scheduleAutoNext = (next: { id: string; title: string }, seconds: number) => {
     if (autoNextRef.current) return;
-    const opensAt = Date.now() + AUTO_NEXT_SECONDS * 1000;
-    setAutoNext({ title: next.title, count: AUTO_NEXT_SECONDS });
+    const opensAt = Date.now() + seconds * 1000;
+    setAutoNext({ title: next.title, count: seconds });
     autoNextRef.current = setInterval(() => {
       const count = Math.round((opensAt - Date.now()) / 1000);
       if (count > 0) setAutoNext({ title: next.title, count });
@@ -255,7 +257,8 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
       const closed = await closeVoting();
       closingRef.current = false;
       const next = nextQuestion(session, session.active_question_id);
-      if (closed && next) scheduleAutoNext(next);
+      const isQuizQuestion = !!session.questions[session.active_question_id]?.correct_answer?.length;
+      if (closed && next) scheduleAutoNext(next, isQuizQuestion ? AUTO_NEXT_QUIZ_SECONDS : AUTO_NEXT_SECONDS);
     };
     tick();
     const interval = setInterval(tick, 1000);
