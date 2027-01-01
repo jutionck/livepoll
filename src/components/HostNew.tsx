@@ -37,6 +37,7 @@ import {
 import { ThemeToggle } from './ThemeToggle';
 import { HostAuth } from './HostAuth';
 import { KeyTile } from './KeyTile';
+import { optionColor } from './optionColors';
 import { LanguageToggle } from './LanguageToggle';
 import { PaceModeField, type PaceMode } from './PaceModeField';
 import {
@@ -492,7 +493,7 @@ export const HostNew: React.FC<HostNewProps> = ({ navigate, theme, toggleTheme }
                             const isCorrect = q.correctAnswer?.includes(optionKey(optIndex)) ?? false;
                             return (
                               <div key={optIndex} className="flex items-center gap-2">
-                                <KeyTile tone={isCorrect ? 'correct' : 'default'}>{letter(optIndex)}</KeyTile>
+                                <KeyTile color={optionColor(optionKey(optIndex)).tile}>{letter(optIndex)}</KeyTile>
                                 <input
                                   id={optionFieldId(q, optIndex)}
                                   type="text"

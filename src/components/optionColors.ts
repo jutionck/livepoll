@@ -1,6 +1,6 @@
-// Every answer option keeps one color on the presentation screen, the host panel, and the phones of
-// participants, so they can find their option on the screen. The order was checked for color
-// blindness. Green is left out, because it marks the correct answer.
+// Every answer option keeps one color, from the page where the host writes it to the presentation
+// screen and the phones of participants, so they can find their option on the screen. The order was
+// checked for color blindness. Green is left out, because it marks the correct answer.
 const OPTION_COLORS = [
   {
     tile: 'bg-blue-600 border-blue-600 text-white',
