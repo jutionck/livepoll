@@ -48,11 +48,9 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
   );
 
   const maxCount = normalizedWords[0]?.count ?? 1;
-  const minSize = isPresentation ? 28 : 14;
-  const sizeRange = isPresentation ? 56 : 24;
 
   return (
-    <div className="space-y-4">
+    <div className={isPresentation ? 'flex-1 flex flex-col gap-4' : 'space-y-4'}>
       <div className="flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950" role="tablist">
         <button
           type="button"
@@ -86,22 +84,25 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
 
       {totalVotes === 0 ? (
         <div
-          className={`flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 px-4 text-center text-slate-600 dark:border-slate-700 dark:text-slate-400 ${isPresentation ? 'text-lg lg:text-2xl' : 'text-sm'}`}
+          className={`flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-300 px-4 text-center text-slate-600 dark:border-slate-700 dark:text-slate-400 ${isPresentation ? 'flex-1 text-lg lg:text-2xl' : 'text-sm'}`}
         >
           {t('noWordsYet')}
         </div>
       ) : activeTab === 'cloud' ? (
         <div
-          className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-3 overflow-hidden rounded-xl p-6 ${
+          className={`flex flex-wrap items-center justify-center overflow-hidden rounded-xl ${
             isPresentation
-              ? 'min-h-64 border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 sm:min-h-80'
-              : 'min-h-48 bg-slate-50 dark:bg-slate-950/60'
+              ? 'flex-1 content-center min-h-64 gap-x-[2.5vw] gap-y-[1vh]'
+              : 'min-h-48 gap-x-5 gap-y-3 p-6 bg-slate-50 dark:bg-slate-950/60'
           }`}
           role="list"
           aria-label={t('wordCloudTab')}
         >
           {normalizedWords.map((word, index) => {
-            const fontSize = minSize + (word.count / maxCount) * sizeRange;
+            const share = word.count / maxCount;
+            const fontSize = isPresentation
+              ? `clamp(1.5rem, ${(1.75 + share * 6).toFixed(2)}vw, ${(2.5 + share * 8).toFixed(2)}rem)`
+              : `${14 + share * 24}px`;
 
             return (
               <span
@@ -109,7 +110,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
                 role="listitem"
                 title={`${word.text} (${word.count})`}
                 className={`inline-block max-w-full break-words text-center font-semibold leading-tight ${wordColors[index % wordColors.length]}`}
-                style={{ fontSize: `${fontSize}px` }}
+                style={{ fontSize }}
               >
                 {word.text}
               </span>

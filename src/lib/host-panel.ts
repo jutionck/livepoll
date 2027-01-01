@@ -35,3 +35,18 @@ export const isAccessError = (error: unknown): boolean => {
   const status = (error as { status?: number } | null)?.status;
   return status === 403 || status === 404;
 };
+
+export type HostAction = 'open' | 'openThis' | 'reopen' | 'close' | 'next' | 'finish';
+
+// The steps offered in the action bar, the most likely one first
+export const hostActions = (session: PanelSession, selectedId: string): HostAction[] => {
+  const selfPaced = isSelfPaced(session);
+  const onScreen = selfPaced || selectedId === session.active_question_id;
+  if (session.status === 'active') {
+    // The host is looking at another question than the one participants are answering
+    if (!onScreen) return ['openThis', 'close'];
+    return !selfPaced && nextQuestion(session, selectedId) ? ['close', 'next'] : ['close'];
+  }
+  if (!onScreen || !session.active_question_activated_at) return ['open'];
+  return [isFinished(session) ? 'finish' : 'next', 'reopen'];
+};

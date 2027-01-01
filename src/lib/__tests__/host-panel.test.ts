@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Question, Session } from '../../types';
-import { isAccessError, isFinished, nextQuestion, secondsLeft } from '../host-panel';
+import { hostActions, isAccessError, isFinished, nextQuestion, secondsLeft } from '../host-panel';
 
 const question = (id: string, timer: number | null = null): Question => ({
   id,
@@ -71,5 +71,33 @@ describe('isAccessError', () => {
     expect(isAccessError(Object.assign(new Error(), { status: 500 }))).toBe(false);
     expect(isAccessError(new TypeError('Failed to fetch'))).toBe(false);
     expect(isAccessError(null)).toBe(false);
+  });
+});
+
+describe('hostActions', () => {
+  const closed: Session = { ...session, status: 'closed' };
+
+  it('offers to open a question that has not been opened yet', () => {
+    expect(hostActions({ ...closed, active_question_activated_at: null }, 'q1')).toEqual(['open']);
+    expect(hostActions(closed, 'q2')).toEqual(['open']);
+  });
+
+  it('offers to close voting first, then to move on', () => {
+    expect(hostActions(session, 'q1')).toEqual(['close', 'next']);
+    expect(hostActions(closed, 'q1')).toEqual(['next', 'reopen']);
+  });
+
+  it('offers to open the selected question while another one is open', () => {
+    expect(hostActions(session, 'q2')).toEqual(['openThis', 'close']);
+  });
+
+  it('ends with the results after the last question', () => {
+    expect(hostActions({ ...session, active_question_id: 'q2' }, 'q2')).toEqual(['close']);
+    expect(hostActions({ ...closed, active_question_id: 'q2' }, 'q2')).toEqual(['finish', 'reopen']);
+  });
+
+  it('only opens and closes a self-paced session, whichever question is selected', () => {
+    expect(hostActions({ ...session, pace_mode: 'self_paced' }, 'q2')).toEqual(['close']);
+    expect(hostActions({ ...closed, pace_mode: 'self_paced' }, 'q2')).toEqual(['finish', 'reopen']);
   });
 });
