@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  ChevronDown,
   Copy,
   Download,
   Link2,
@@ -17,16 +18,29 @@ import {
   Presentation as PresentationIcon,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
+  Trash2,
   Trophy,
+  Users,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { API_BASE_URL, apiFetch, getJoinUrl, getHostId, getAuthToken } from '../config';
-import { isAccessError, isFinished, isSelfPaced, nextQuestion, secondsLeft } from '@/lib/host-panel';
+import {
+  hostActions,
+  type HostAction,
+  isAccessError,
+  isFinished,
+  isSelfPaced,
+  nextQuestion,
+  secondsLeft,
+} from '@/lib/host-panel';
 import type { QuestionType, Session } from '../types';
 
 import { CopyButton } from './CopyButton';
 import { HostAccess } from './HostAccess';
+import { HostActionBar, type BarAction } from './HostActionBar';
 import { HostLeaderboard, type LeaderboardEntry } from './HostLeaderboard';
 import { HostResults } from './HostResults';
 import { HostTestimonial } from './HostTestimonial';
@@ -40,7 +54,6 @@ import {
   btnSecondary,
   btnSecondarySmall,
   card,
-  container,
   field,
   focusRing,
   iconButton,
@@ -70,6 +83,7 @@ const TYPE_LABELS: Record<QuestionType, string> = {
   rating: 'typeRating',
   open_text: 'typeOpenText',
 };
+const container = 'max-w-[90rem] mx-auto w-full px-4 sm:px-6';
 const toolButton = `w-full flex items-center gap-3 min-h-11 px-3 rounded-lg text-sm font-medium text-left text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60 ${focusRing}`;
 const dangerButton = `inline-flex items-center justify-center h-11 px-5 rounded-lg text-sm font-semibold bg-red-700 hover:bg-red-800 text-white transition-colors ${focusRing}`;
 
@@ -77,16 +91,19 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const locale = useLocale();
   const t = useTranslations('host');
   const tp = useTranslations('presentation');
+  const th = useTranslations('hostNew');
   const queryClient = useQueryClient();
 
   const [hostToken, setHostToken] = useState<string | null>(null);
+  // Whether the server refused access. Kept while it retries, otherwise the token input would reset.
+  const [denied, setDenied] = useState(false);
   const [accountToken, setAccountToken] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [busy, setBusy] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
-  const [autoNext, setAutoNext] = useState<{ title: string; count: number } | null>(null);
+  const [autoNext, setAutoNext] = useState<{ id: string; title: string; count: number } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [modal, setModal] = useState<'exit' | 'reset' | 'access' | 'leaderboard' | 'testimonial' | null>(null);
+  const [modal, setModal] = useState<'exit' | 'reset' | 'access' | 'pace' | 'leaderboard' | 'testimonial' | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [testimonialDone, setTestimonialDone] = useState(() =>
     typeof window !== 'undefined' ? localStorage.getItem(`testimonial_done_${code}`) === '1' : false,
@@ -180,6 +197,35 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     enabled: !!session && !!selectedId,
   });
 
+  const joinedQuery = useQuery<{ count: number; participants: { participant_id: string; name: string }[] }>({
+    queryKey: ['joined', code],
+    queryFn: async () => {
+      const res = await apiFetch(`${API_BASE_URL}/joined-participants?code=${code}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    },
+    refetchInterval: 4000,
+    enabled: !!session,
+  });
+
+  // Answer counts for the question list. The selected question has its own query, so these only
+  // need polling while another question can receive answers.
+  const othersTakeAnswers =
+    session?.status === 'active' && (isSelfPaced(session) || selectedId !== session.active_question_id);
+  const statsQuery = useQuery<{ question_stats: { question_id: string; total_answers: number }[] }>({
+    queryKey: ['question-stats', code, session?.version],
+    queryFn: async () => {
+      const res = await apiFetch(`${API_BASE_URL}/quiz-scores-public?code=${code}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    },
+    placeholderData: (previous) => previous,
+    refetchInterval: othersTakeAnswers ? 5000 : false,
+    enabled: !!session,
+  });
+
   const apiPost = async (endpoint: string, body: Record<string, unknown>) => {
     const res = await apiFetch(`${API_BASE_URL}/${endpoint}`, {
       method: 'POST',
@@ -218,7 +264,6 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     setSelectedId(questionId);
     return run(async () => {
       await apiPost('set-active-question', { code, question_id: questionId });
-      notify({ type: 'success', message: t('notifVotingOpen') });
     });
   };
 
@@ -226,7 +271,6 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     cancelAutoNext();
     return run(async () => {
       await apiPost('close-session', { code, status: 'closed' });
-      notify({ type: 'success', message: t('notifVotingClosed') });
     });
   };
 
@@ -235,10 +279,10 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const scheduleAutoNext = (next: { id: string; title: string }, seconds: number) => {
     if (autoNextRef.current) return;
     const opensAt = Date.now() + seconds * 1000;
-    setAutoNext({ title: next.title, count: seconds });
+    setAutoNext({ ...next, count: seconds });
     autoNextRef.current = setInterval(() => {
       const count = Math.round((opensAt - Date.now()) / 1000);
-      if (count > 0) setAutoNext({ title: next.title, count });
+      if (count > 0) setAutoNext({ ...next, count });
       else openQuestion(next.id);
     }, 1000);
   };
@@ -258,7 +302,11 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
       closingRef.current = false;
       const next = nextQuestion(session, session.active_question_id);
       const isQuizQuestion = !!session.questions[session.active_question_id]?.correct_answer?.length;
-      if (closed && next) scheduleAutoNext(next, isQuizQuestion ? AUTO_NEXT_QUIZ_SECONDS : AUTO_NEXT_SECONDS);
+      if (closed && next)
+        scheduleAutoNext(
+          { id: next.id, title: next.title },
+          isQuizQuestion ? AUTO_NEXT_QUIZ_SECONDS : AUTO_NEXT_SECONDS,
+        );
     };
     tick();
     const interval = setInterval(tick, 1000);
@@ -289,7 +337,8 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   };
 
   const changePaceMode = (mode: PaceMode) => {
-    if (!session) return;
+    setModal(null);
+    if (!session || mode === (session.pace_mode || 'presenter')) return;
     cancelAutoNext();
     run(async () => {
       // A time limit that was ignored in self-paced mode would have run out by
@@ -306,7 +355,10 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     setModal(null);
     run(async () => {
       await apiPost('reset-votes', { code, question_id: selectedId });
-      await queryClient.invalidateQueries({ queryKey: ['results', code, selectedId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['results', code, selectedId] }),
+        queryClient.invalidateQueries({ queryKey: ['question-stats', code] }),
+      ]);
       notify({ type: 'success', message: t('notifReset') });
     });
   };
@@ -379,10 +431,13 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   };
 
   const hasCredentials = !!hostTokenSafe || !!accountToken;
-  // Keep the gate mounted while it retries, otherwise the token input and login form
-  // would reset. A dropped connection keeps the panel open, see the notice below.
-  const needsAccess =
-    !hasCredentials || isAccessError(sessionQuery.error) || (!session && sessionQuery.errorUpdateCount > 0);
+  const refused = isAccessError(sessionQuery.error);
+  useEffect(() => {
+    if (refused) setDenied(true);
+    else if (session) setDenied(false);
+  }, [refused, session]);
+  // A dropped connection keeps the panel open, or keeps it loading, see the notices below
+  const needsAccess = !hasCredentials || refused || (denied && !session);
 
   if (hostToken !== null && needsAccess) {
     return (
@@ -409,7 +464,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
         <p role="status" className={`flex items-center gap-3 text-sm ${secondaryText}`}>
           <Loader2 size={18} strokeWidth={1.5} className="animate-spin" />
-          {t('loading')}
+          {sessionQuery.errorUpdateCount > 0 ? t('connectionLost') : t('loading')}
         </p>
       </div>
     );
@@ -425,11 +480,71 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   // In a host-led session only one question takes answers. The host may be looking at another one.
   const viewingOther = isOpen && !selfPaced && !!activeId && selectedId !== activeId;
   const joinUrl = getJoinUrl(code, locale);
-  const totalVotes = resultsQuery.data?.total_votes || 0;
+  const totalVotes: number = resultsQuery.data?.total_votes || 0;
+  const answersTo = (id: string) =>
+    id === selectedId && resultsQuery.data
+      ? totalVotes
+      : (statsQuery.data?.question_stats.find((q) => q.question_id === id)?.total_answers ?? 0);
+  const joinedCount = joinedQuery.data?.count ?? 0;
   const hostLink = `${window.location.origin}/${locale}/host/${code}?token=${hostTokenSafe}`;
 
+  const barActions: Record<HostAction, BarAction> = {
+    open: {
+      label: t('openVoting'),
+      icon: <Play size={16} strokeWidth={1.5} />,
+      onClick: () => openQuestion(selectedId),
+    },
+    openThis: {
+      label: t('openThisQuestion'),
+      icon: <Play size={16} strokeWidth={1.5} />,
+      onClick: () => openQuestion(selectedId),
+    },
+    reopen: {
+      label: t('reopenVoting'),
+      icon: <RotateCcw size={16} strokeWidth={1.5} />,
+      onClick: () => openQuestion(selectedId),
+    },
+    close: { label: t('closeVoting'), icon: <Lock size={16} strokeWidth={1.5} />, onClick: closeVoting },
+    next: {
+      label: t('next'),
+      icon: <SkipForward size={16} strokeWidth={1.5} />,
+      onClick: () => next && openQuestion(next.id),
+    },
+    finish: isQuiz
+      ? { label: t('leaderboard'), icon: <Trophy size={16} strokeWidth={1.5} />, onClick: openLeaderboard }
+      : {
+          label: t('exportResults'),
+          icon: <Download size={16} strokeWidth={1.5} />,
+          onClick: () => download(`export-results?code=${code}`),
+        },
+  };
+
+  const started = !!session.active_question_activated_at;
+  const barStatus = autoNext
+    ? t('autoNext', { n: autoNext.count })
+    : isOpen
+      ? t('votingOpen')
+      : finished && started
+        ? t('sessionEnded')
+        : started
+          ? t('votingClosed')
+          : t('notStarted');
+  const answeredText =
+    joinedCount >= totalVotes && joinedCount > 0
+      ? t('answeredOf', { n: totalVotes, total: joinedCount })
+      : t('responses', { n: totalVotes });
+  const barDetail = autoNext
+    ? autoNext.title
+    : viewingOther
+      ? t('viewingOther', { n: numberOf(activeId) })
+      : isOpen && !selfPaced
+        ? answeredText
+        : !isOpen && started && !selfPaced && next && selectedId === activeId
+          ? t('upNext', { title: next.title })
+          : t('joinedCount', { n: joinedCount });
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col font-sans">
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex flex-col font-sans">
       <nav className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20">
         <div className={`${container} h-16 flex items-center justify-between gap-3 sm:gap-4`}>
           <div className="flex items-center gap-2 min-w-0">
@@ -442,15 +557,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
             >
               <ArrowLeft size={18} strokeWidth={1.5} />
             </button>
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold text-slate-900 dark:text-white">{session.title}</h1>
-              <p className={`flex items-center gap-2 text-xs ${secondaryText}`}>
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-slate-300 dark:bg-slate-600'}`}
-                />
-                <span className="truncate">{isOpen ? t('votingOpen') : t('votingClosed')}</span>
-              </p>
-            </div>
+            <h1 className="truncate text-base font-semibold">{session.title}</h1>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <a
@@ -470,123 +577,62 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
         </div>
       </nav>
 
-      <main className={`${container} py-6 lg:py-8 grid lg:grid-cols-12 gap-6 items-start`}>
-        {/* Question on screen and its results */}
-        <div className="lg:col-span-8 lg:order-2 min-w-0 space-y-6">
+      <main
+        className={`${container} flex-1 py-6 grid gap-6 items-start lg:grid-cols-12 lg:grid-rows-[auto_1fr] xl:grid-rows-1`}
+      >
+        {/* The selected question with its results, in the colors of the presentation screen */}
+        <div className="min-w-0 grid gap-6 lg:col-start-5 lg:col-span-8 lg:row-start-1 lg:row-span-2 xl:col-start-4 xl:col-span-6 xl:row-span-1">
           {sessionQuery.isError && (
-            <p
-              role="status"
-              className={`${card} flex items-center gap-3 px-4 min-h-14 text-sm text-slate-900 dark:text-white`}
-            >
+            <p role="status" className={`${card} flex items-center gap-3 px-4 min-h-14 text-sm`}>
               <WifiOff size={16} strokeWidth={1.5} className="shrink-0 text-red-700 dark:text-red-400" />
               {t('connectionLost')}
             </p>
           )}
 
           {question && (
-            <>
-              <section ref={questionRef} className={`${card} scroll-mt-20 p-4 sm:p-6`}>
-                <div className="flex items-start justify-between gap-4 sm:gap-8">
-                  <div className="min-w-0">
-                    <p className={`flex items-center gap-3 text-sm ${secondaryText}`}>
-                      <KeyTile>{numberOf(question.id)}</KeyTile>
-                      <span>
-                        {t(TYPE_LABELS[question.type])}
-                        {question.timer && !selfPaced ? `, ${t('timeLimit', { n: question.timer })}` : ''}
-                      </span>
-                    </p>
-                    <h2 className="mt-3 text-xl sm:text-2xl font-semibold tracking-tight leading-snug break-words text-slate-900 dark:text-white">
-                      {question.title}
-                    </h2>
-                  </div>
-                  {selectedId === activeId && timeLeft !== null && (isOpen || timeLeft === 0) && (
-                    <p className="shrink-0 text-right">
-                      <span
-                        className={`block text-3xl font-semibold leading-none tabular-nums ${timeLeft <= 5 ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}
-                      >
-                        {timeLeft}
-                      </span>
-                      <span className={`block mt-1 text-xs ${secondaryText}`}>
-                        {timeLeft > 0 ? t('secondsLeft') : t('timeUp')}
-                      </span>
-                    </p>
-                  )}
-                </div>
-
-                {viewingOther && (
-                  <p className={`mt-4 text-sm ${secondaryText}`}>{t('viewingOther', { n: numberOf(activeId) })}</p>
-                )}
-
-                <div className="mt-6 flex flex-col sm:flex-row gap-3">
-                  {(!isOpen || viewingOther) && (
-                    <button
-                      type="button"
-                      onClick={() => openQuestion(question.id)}
-                      disabled={busy}
-                      className={btnPrimary}
-                    >
-                      <Play size={16} strokeWidth={1.5} />
-                      {viewingOther ? t('openThisQuestion') : t('openVoting')}
-                    </button>
-                  )}
-                  {isOpen && (
-                    <button
-                      type="button"
-                      onClick={closeVoting}
-                      disabled={busy}
-                      className={viewingOther ? btnSecondary : btnPrimary}
-                    >
-                      <Lock size={16} strokeWidth={1.5} /> {t('closeVoting')}
-                    </button>
-                  )}
-                  {next && !selfPaced && !viewingOther && (
-                    <button
-                      type="button"
-                      onClick={() => openQuestion(next.id)}
-                      disabled={busy}
-                      className={btnSecondary}
-                    >
-                      <SkipForward size={16} strokeWidth={1.5} /> {t('next')}
-                    </button>
-                  )}
-                </div>
-              </section>
-
-              <section className={`${card} p-4 sm:p-6`}>
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                    {t('responses', { n: totalVotes })}
-                  </h2>
-                  {isQuiz && (
-                    <button type="button" onClick={openLeaderboard} className={btnSecondarySmall}>
-                      <Trophy size={16} strokeWidth={1.5} /> {t('leaderboard')}
-                    </button>
-                  )}
-                </div>
-                <HostResults question={question} data={resultsQuery.data} totalVotes={totalVotes} />
+            <section ref={questionRef} className={`${card} scroll-mt-20 p-4 sm:p-6`}>
+              <div className={`flex items-center justify-between gap-4 min-h-9 text-sm ${secondaryText}`}>
+                <p>
+                  {t('questionNumber', { current: numberOf(question.id), total: questions.length })},{' '}
+                  {t(TYPE_LABELS[question.type])}
+                  {question.timer && !selfPaced ? `, ${t('timeLimit', { n: question.timer })}` : ''},{' '}
+                  {t('responses', { n: totalVotes })}
+                </p>
                 {totalVotes > 0 && (
-                  <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => setModal('reset')}
-                      disabled={busy}
-                      className={btnSecondarySmall}
-                    >
-                      <RotateCcw size={16} strokeWidth={1.5} /> {t('reset')}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setModal('reset')}
+                    disabled={busy}
+                    aria-label={t('reset')}
+                    title={t('reset')}
+                    className={`${iconButton} -mr-2`}
+                  >
+                    <Trash2 size={16} strokeWidth={1.5} />
+                  </button>
                 )}
-              </section>
-            </>
+              </div>
+              <h2 className="mt-1 mb-6 text-2xl sm:text-3xl font-semibold tracking-tight leading-tight text-pretty break-words">
+                {question.title}
+              </h2>
+              <HostResults
+                question={question}
+                data={resultsQuery.data}
+                totalVotes={totalVotes}
+                showCorrect={totalVotes > 0 && (!isOpen || viewingOther)}
+              />
+            </section>
           )}
         </div>
 
-        {/* Questions, join details, and session settings */}
-        <aside className="lg:col-span-4 lg:order-1 min-w-0 space-y-6">
-          <section className={`${card} p-3`}>
-            <h2 className="px-2 pt-2 pb-3 text-sm font-medium text-slate-900 dark:text-white">{t('questionsList')}</h2>
-            <ol className="space-y-1">
-              {questions.map((q, index) => (
+        <section
+          className={`${card} min-w-0 p-3 lg:col-start-1 lg:col-span-4 lg:row-start-1 xl:col-span-3`}
+          aria-label={t('questionsList')}
+        >
+          <h2 className="px-2 pt-2 pb-3 text-sm font-semibold">{t('questionsList')}</h2>
+          <ol className="grid gap-1">
+            {questions.map((q, index) => {
+              const onScreen = activeId === q.id && !selfPaced && started;
+              return (
                 <li key={q.id}>
                   <button
                     type="button"
@@ -598,33 +644,34 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                     }`}
                   >
-                    <KeyTile>{index + 1}</KeyTile>
+                    <KeyTile tone={onScreen ? 'selected' : 'default'}>{index + 1}</KeyTile>
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm leading-6 text-slate-900 dark:text-white">{q.title}</span>
-                      {activeId === q.id && !selfPaced && (
-                        <span className={`flex items-center gap-2 mt-1 text-xs ${secondaryText}`}>
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-slate-400 dark:bg-slate-500'}`}
-                          />
-                          {isOpen ? t('onScreenOpen') : t('onScreen')}
-                        </span>
-                      )}
+                      <span className="line-clamp-2 text-sm leading-6">{q.title}</span>
+                      <span className={`flex items-center gap-2 text-xs leading-5 tabular-nums ${secondaryText}`}>
+                        {onScreen && isOpen && (
+                          <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-600 dark:bg-emerald-400" />
+                        )}
+                        {t('responses', { n: answersTo(q.id) })}
+                        {onScreen && `, ${t('onScreen')}`}
+                      </span>
                     </span>
                   </button>
                 </li>
-              ))}
-            </ol>
-          </section>
+              );
+            })}
+          </ol>
+        </section>
 
+        <aside className="min-w-0 grid gap-6 lg:col-start-1 lg:col-span-4 lg:row-start-2 xl:col-start-10 xl:col-span-3 xl:row-start-1">
           <section className={`${card} p-4 sm:p-5`}>
-            <h2 className="text-sm font-medium text-slate-900 dark:text-white">{t('joinTitle')}</h2>
+            <h2 className="text-sm font-semibold">{t('joinTitle')}</h2>
             <div className="mt-4 flex items-center gap-4">
               <div className="shrink-0 bg-white p-2 rounded-lg border border-slate-200 dark:border-slate-700">
-                <QRCodeSVG value={joinUrl} size={104} title={t('joinTitle')} />
+                <QRCodeSVG value={joinUrl} size={96} title={t('joinTitle')} />
               </div>
               <div className="min-w-0">
-                <p className="text-2xl font-semibold tracking-wider text-slate-900 dark:text-white">{code}</p>
-                <p className={`mt-1 text-sm leading-snug ${secondaryText}`}>
+                <p className="text-2xl font-semibold tracking-wider">{code}</p>
+                <p className={`mt-1 text-sm leading-snug break-words ${secondaryText}`}>
                   {t('joinHint', { site: window.location.host })}
                 </p>
               </div>
@@ -636,14 +683,42 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
               icon={<Link2 size={16} strokeWidth={1.5} />}
               className={`${btnSecondarySmall} w-full mt-4`}
             />
-          </section>
-
-          <section className={`${card} p-4 sm:p-5`}>
-            <PaceModeField value={session.pace_mode || 'presenter'} onChange={changePaceMode} disabled={busy} />
+            <details className="group mt-4 pt-2 -mb-2 border-t border-slate-200 dark:border-slate-800">
+              <summary
+                className={`flex items-center gap-3 min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-lg text-sm font-medium tabular-nums ${focusRing}`}
+              >
+                <Users size={16} strokeWidth={1.5} className="shrink-0" />
+                <span className="flex-1">{t('joinedCount', { n: joinedCount })}</span>
+                <ChevronDown
+                  size={16}
+                  strokeWidth={1.5}
+                  className="shrink-0 text-slate-500 transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <ul className={`max-h-48 overflow-y-auto pl-7 pb-2 text-sm leading-7 ${secondaryText}`}>
+                {joinedQuery.data?.participants.map((p) => (
+                  <li key={p.participant_id} className="truncate">
+                    {p.name}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </section>
 
           <section className={`${card} p-3`}>
-            <h2 className="px-2 pt-2 pb-2 text-sm font-medium text-slate-900 dark:text-white">{t('manageTitle')}</h2>
+            <h2 className="px-2 pt-2 pb-2 text-sm font-semibold">{t('manageTitle')}</h2>
+            {isQuiz && (
+              <button type="button" onClick={openLeaderboard} className={toolButton}>
+                <Trophy size={16} strokeWidth={1.5} className="shrink-0" /> {t('leaderboard')}
+              </button>
+            )}
+            <button type="button" onClick={() => setModal('pace')} disabled={busy} className={toolButton}>
+              <SlidersHorizontal size={16} strokeWidth={1.5} className="shrink-0" />
+              <span className="flex-1">{t('paceMode')}</span>
+              <span className={`font-normal ${secondaryText}`}>
+                {selfPaced ? th('paceModeSelfPaced') : th('paceModePresenter')}
+              </span>
+            </button>
             <button type="button" onClick={() => download(`export-results?code=${code}`)} className={toolButton}>
               <Download size={16} strokeWidth={1.5} className="shrink-0" /> {t('exportResults')}
             </button>
@@ -659,26 +734,33 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
         </aside>
       </main>
 
-      {/* Messages */}
+      {question && (
+        <HostActionBar
+          isOpen={isOpen}
+          status={barStatus}
+          detail={barDetail}
+          timeLeft={isOpen ? timeLeft : null}
+          actions={
+            autoNext
+              ? [
+                  {
+                    label: t('openNow'),
+                    icon: <SkipForward size={16} strokeWidth={1.5} />,
+                    onClick: () => openQuestion(autoNext.id),
+                  },
+                  { label: t('cancel'), icon: <X size={16} strokeWidth={1.5} />, onClick: cancelAutoNext },
+                ]
+              : hostActions(session, selectedId).map((action) => barActions[action])
+          }
+          busy={busy}
+        />
+      )}
+
+      {/* Messages, above the action bar */}
       <div
         aria-live="polite"
-        className="fixed inset-x-4 bottom-6 z-30 flex flex-col items-center gap-2 pointer-events-none"
+        className="fixed inset-x-4 bottom-36 sm:bottom-24 z-30 flex justify-center pointer-events-none"
       >
-        {autoNext && (
-          <div className="pointer-events-auto max-w-full flex items-center gap-4 pl-4 pr-2 py-2 rounded-xl shadow-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 animate-fade-in">
-            <span className="min-w-0 text-sm">
-              <span className="block font-medium tabular-nums">{t('autoNext', { n: autoNext.count })}</span>
-              <span className="block truncate text-slate-300 dark:text-slate-600">{autoNext.title}</span>
-            </span>
-            <button
-              type="button"
-              onClick={cancelAutoNext}
-              className="shrink-0 h-9 px-3 rounded-lg text-sm font-semibold hover:bg-white/10 dark:hover:bg-slate-900/10 transition-colors focus-visible:outline-2 focus-visible:outline-current"
-            >
-              {t('cancel')}
-            </button>
-          </div>
-        )}
         {toast && (
           <div
             className={`pointer-events-auto max-w-full flex items-center gap-3 px-4 min-h-11 py-2 rounded-xl shadow-lg text-sm font-medium animate-fade-in ${
@@ -764,6 +846,12 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
               className={`${secondaryButton} w-11 h-11 shrink-0`}
             />
           </div>
+        </Modal>
+      )}
+
+      {modal === 'pace' && (
+        <Modal title={t('paceMode')} onClose={() => setModal(null)}>
+          <PaceModeField value={session.pace_mode || 'presenter'} onChange={changePaceMode} disabled={busy} />
         </Modal>
       )}
 

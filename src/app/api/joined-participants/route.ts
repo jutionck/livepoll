@@ -13,15 +13,19 @@ export async function GET(request: Request) {
       return err('CODE_REQUIRED', 400, lang);
     }
 
-    const joined = await prisma.joinedParticipant.findMany({
-      where: { sessionCode: code },
-      orderBy: { createdAt: 'asc' },
-      take: 300,
-      select: { participantId: true, participantName: true, createdAt: true },
-    });
+    const [count, latest] = await Promise.all([
+      prisma.joinedParticipant.count({ where: { sessionCode: code } }),
+      prisma.joinedParticipant.findMany({
+        where: { sessionCode: code },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+        select: { participantId: true, participantName: true, createdAt: true },
+      }),
+    ]);
+    const joined = latest.reverse();
 
     return NextResponse.json({
-      count: joined.length,
+      count,
       participants: joined.map((j) => ({
         participant_id: publicParticipantId(code, j.participantId),
         name: j.participantName || 'Tanpa Nama',
