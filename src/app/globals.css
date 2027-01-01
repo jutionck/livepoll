@@ -19,7 +19,7 @@
 
   --animate-fade-in: fade-in 0.3s ease-out both;
   --animate-bar-fill: bar-fill 0.5s ease-out both;
-  --animate-bar-grow: bar-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-row-fill: row-fill 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-podium-pop: podium-pop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -69,9 +69,9 @@
   }
 }
 
-@keyframes bar-grow {
+@keyframes row-fill {
   from {
-    transform: scaleX(0);
+    transform: translateX(-100%);
   }
 }
 
@@ -87,7 +87,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-bar-grow {
+  .animate-row-fill {
     animation: none;
   }
 }
