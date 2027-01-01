@@ -112,6 +112,7 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
   const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closingRef = useRef(false);
   const questionRef = useRef<HTMLElement>(null);
+  const questionListRef = useRef<HTMLOListElement>(null);
   const wasActiveRef = useRef(false);
 
   useEffect(() => {
@@ -328,6 +329,18 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
     if (session?.status === 'active') wasActiveRef.current = true;
     if (finished && wasActiveRef.current && !testimonialDone && modal === null) setModal('testimonial');
   }, [session?.status, finished, testimonialDone, modal]);
+
+  // Keep the selected question visible when the list scrolls on its own. Moves only the list,
+  // because scrollIntoView would also move the page on phones.
+  useEffect(() => {
+    const list = questionListRef.current;
+    const item = list?.querySelector('[aria-current="true"]');
+    if (!list || !item) return;
+    const listBox = list.getBoundingClientRect();
+    const itemBox = item.getBoundingClientRect();
+    if (itemBox.top < listBox.top) list.scrollTop -= listBox.top - itemBox.top;
+    else if (itemBox.bottom > listBox.bottom) list.scrollTop += itemBox.bottom - listBox.bottom;
+  }, [selectedId]);
 
   // On small screens the question sits above the list, out of view
   const selectQuestion = (questionId: string) => {
@@ -625,11 +638,15 @@ export const HostControl: React.FC<HostControlProps> = ({ code, navigate, theme,
         </div>
 
         <section
-          className={`${card} min-w-0 p-3 lg:col-start-1 lg:col-span-4 lg:row-start-1 xl:col-span-3`}
+          className={`${card} min-w-0 p-3 lg:flex lg:flex-col lg:max-h-[50dvh] lg:col-start-1 lg:col-span-4 lg:row-start-1 xl:col-span-3 xl:sticky xl:top-22 xl:max-h-[calc(100dvh-12.25rem)]`}
           aria-label={t('questionsList')}
         >
-          <h2 className="px-2 pt-2 pb-3 text-sm font-semibold">{t('questionsList')}</h2>
-          <ol className="grid gap-1">
+          <h2 className="px-2 py-2 text-sm font-semibold">{t('questionsList')}</h2>
+          {/* A long list scrolls on its own on wide screens, so the results and the join code stay in view */}
+          <ol
+            ref={questionListRef}
+            className="grid gap-1 -mx-1 -mb-1 p-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:thin]"
+          >
             {questions.map((q, index) => {
               const onScreen = activeId === q.id && !selfPaced && started;
               return (
