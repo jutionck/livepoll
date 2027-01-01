@@ -1,10 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Star } from 'lucide-react';
+import { Check, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Question, VoteValue } from '../types';
 import { KeyTile } from './KeyTile';
+import { optionColor } from './optionColors';
 import { field, secondaryText } from './ui';
 
 const choiceFocus =
@@ -100,13 +101,14 @@ export const ParticipantQuestion: React.FC<{
             <div className="grid gap-3">
               {Object.entries(question.options).map(([key, label]) => {
                 const selected = multiple ? picked.includes(key) : value === key;
+                const color = optionColor(key);
                 return (
                   <label
                     key={key}
-                    className={`relative flex items-start gap-3 p-4 rounded-xl border bg-white dark:bg-slate-900 cursor-pointer transition-colors ${choiceFocus} ${
+                    className={`relative flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-colors ${choiceFocus} ${
                       selected
-                        ? 'border-slate-900 dark:border-white ring-1 ring-slate-900 dark:ring-white'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+                        ? `border-slate-900 dark:border-white ring-1 ring-slate-900 dark:ring-white ${color.fill}`
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 dark:hover:border-slate-600'
                     }`}
                   >
                     <input
@@ -116,8 +118,15 @@ export const ParticipantQuestion: React.FC<{
                       onChange={() => toggle(key)}
                       className="sr-only"
                     />
-                    <KeyTile tone={selected ? 'selected' : 'default'}>{key.toUpperCase()}</KeyTile>
+                    <KeyTile color={color.tile}>{key.toUpperCase()}</KeyTile>
                     <span className="flex-1 min-w-0 break-words text-base leading-6">{label}</span>
+                    {/* Keeps its space while hidden, so the label does not wrap differently once picked */}
+                    <Check
+                      size={20}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className={`shrink-0 my-0.5 ${selected ? '' : 'invisible'}`}
+                    />
                   </label>
                 );
               })}

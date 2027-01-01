@@ -5,7 +5,8 @@ import { Check, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Question } from '../types';
 import { KeyTile } from './KeyTile';
-import { CORRECT_COLOR, MUTED_COLOR, optionColor, RATING_FILL, ResultRow } from './ResultRow';
+import { CORRECT_COLOR, MUTED_COLOR, optionColor, RATING_FILL } from './optionColors';
+import { ResultRow } from './ResultRow';
 import { secondaryText } from './ui';
 import { WordCloudVisualizer } from './WordCloudVisualizer';
 

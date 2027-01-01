@@ -14,7 +14,8 @@ import { KeyTile } from './KeyTile';
 import { LanguageToggle } from './LanguageToggle';
 import { PresentationPodium, type RankingEntry } from './PresentationPodium';
 import { PresentationQuestion } from './PresentationQuestion';
-import { optionColor, RowFill } from './ResultRow';
+import { optionColor } from './optionColors';
+import { RowFill } from './ResultRow';
 import { ThemeToggle } from './ThemeToggle';
 import { btnPrimary, btnSecondarySmall, focusRing, iconButton, screenBody, screenSmall, secondaryText } from './ui';
 

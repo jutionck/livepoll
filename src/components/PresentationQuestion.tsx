@@ -5,7 +5,8 @@ import { Check, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Question, QuestionType } from '../types';
 import { KeyTile } from './KeyTile';
-import { CORRECT_COLOR, MUTED_COLOR, optionColor, RATING_FILL, ResultRow } from './ResultRow';
+import { CORRECT_COLOR, MUTED_COLOR, optionColor, RATING_FILL } from './optionColors';
+import { ResultRow } from './ResultRow';
 import { screenSmall, secondaryText } from './ui';
 import { WordCloudVisualizer } from './WordCloudVisualizer';
 
@@ -23,14 +24,19 @@ const titleSize = (title: string) => {
   return 'text-[clamp(1.75rem,min(4vw,7vh),5.5rem)]';
 };
 
-// Rows share the height that is left, up to a limit that keeps two options from becoming huge
+// Rows share the height that is left, up to a limit that keeps two options from becoming huge.
+// Two columns leave half the width for a label, so the text is smaller to keep all rows on screen.
 const Rows: React.FC<{ count: number; columns?: boolean; children: React.ReactNode }> = ({
   count,
   columns = false,
   children,
 }) => (
   <ul
-    className={`flex-1 grid gap-3 lg:gap-[1.6vh] lg:max-h-(--rows-height) ${columns ? 'lg:grid-cols-2' : ''}`}
+    className={`flex-1 grid gap-3 lg:gap-[1.6vh] lg:max-h-(--rows-height) ${
+      columns
+        ? 'lg:grid-cols-2 text-[clamp(1.125rem,min(1.7vw,3.1vh),2.5rem)]'
+        : 'text-[clamp(1.125rem,min(2.3vw,4.2vh),3.25rem)]'
+    }`}
     style={{ '--rows-height': `${(columns ? Math.ceil(count / 2) : count) * 20}vh` } as React.CSSProperties}
   >
     {children}

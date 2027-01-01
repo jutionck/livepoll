@@ -5,6 +5,7 @@ import { Check, Star, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ParticipantAnswer, Question } from '../types';
 import { KeyTile } from './KeyTile';
+import { CORRECT_COLOR, MUTED_COLOR, optionColor } from './optionColors';
 import { card, secondaryText } from './ui';
 
 // What the participant answered, plus the correct answer once it may be shown
@@ -21,11 +22,11 @@ export const ParticipantAnswerSummary: React.FC<{ question: Question; answer?: P
         .map(([key, label]) => {
           const isCorrect = !!correct?.includes(key);
           const Icon = isCorrect ? Check : X;
+          // The same colors as on the presentation screen, which also changes once the answer is shown
+          const color = isCorrect ? CORRECT_COLOR : correct ? MUTED_COLOR : optionColor(key);
           return (
             <li key={key} className="flex items-start gap-3">
-              <KeyTile tone={isCorrect ? 'correct' : own.includes(key) ? 'selected' : 'default'}>
-                {key.toUpperCase()}
-              </KeyTile>
+              <KeyTile color={color.tile}>{key.toUpperCase()}</KeyTile>
               <div className="min-w-0 text-base leading-6">
                 <p className="break-words">{label}</p>
                 {correct && (
