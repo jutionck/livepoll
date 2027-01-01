@@ -4,6 +4,7 @@ import { screenSmall } from './ui';
 const TONES = {
   default: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200',
   onScreen: 'bg-slate-800 border-slate-700 text-white',
+  selected: 'bg-slate-900 dark:bg-slate-100 border-slate-900 dark:border-slate-100 text-white dark:text-slate-900',
   correct: 'bg-emerald-700 border-emerald-700 text-white',
 };
 

@@ -77,7 +77,7 @@ export default function App() {
   const joinMatch = pathname.match(/^\/join\/([A-Za-z0-9]+)$/);
   if (joinMatch) {
     const code = joinMatch[1].toUpperCase();
-    return <JoinSession code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
+    return <JoinSession key={code} code={code} navigate={navigate} theme={theme} toggleTheme={toggleTheme} />;
   }
 
   const hasilMatch = pathname.match(/^\/hasil\/([A-Za-z0-9]+)$/);

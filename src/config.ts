@@ -26,6 +26,18 @@ export const apiFetch = (path: string, init?: RequestInit) => {
   return fetch(`${API_BASE_URL}${clean}${sep}lang=${getClientLang()}`, init);
 };
 
+// Calls the API and returns its JSON, as a POST when there is a body. An error the API
+// answered with has a status; without one, the request never got through.
+export const apiJson = async <T>(path: string, body?: object): Promise<T> => {
+  const res = await apiFetch(
+    path,
+    body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  );
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
+  return data;
+};
+
 // Generate join URL for participants (path-based with locale)
 export const getJoinUrl = (code: string, locale: string = 'id') => {
   if (typeof window === 'undefined') return '';
