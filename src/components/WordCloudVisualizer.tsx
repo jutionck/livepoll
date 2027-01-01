@@ -59,7 +59,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
           role="tab"
           aria-selected={activeTab === 'cloud'}
           onClick={() => setActiveTab('cloud')}
-          className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+          className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
             activeTab === 'cloud'
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -73,7 +73,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
           role="tab"
           aria-selected={activeTab === 'list'}
           onClick={() => setActiveTab('list')}
-          className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+          className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
             activeTab === 'list'
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white'
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -85,7 +85,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
       </div>
 
       {totalVotes === 0 ? (
-        <div className="flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-200 px-4 text-center text-sm font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500">
+        <div className="flex min-h-36 items-center justify-center rounded-xl border border-dashed border-slate-200 px-4 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
           {t('noWordsYet')}
         </div>
       ) : activeTab === 'cloud' ? (
@@ -104,7 +104,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
                 key={`${word.text.toLocaleLowerCase()}-${index}`}
                 role="listitem"
                 title={`${word.text} (${word.count})`}
-                className={`inline-block max-w-full break-words text-center font-black leading-tight transition-all ${wordColors[index % wordColors.length]}`}
+                className={`inline-block max-w-full break-words text-center font-semibold leading-tight ${wordColors[index % wordColors.length]}`}
                 style={{ fontSize: `${fontSize}px` }}
               >
                 {word.text}
@@ -120,9 +120,7 @@ export const WordCloudVisualizer: React.FC<WordCloudVisualizerProps> = ({
               className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950/60"
             >
               {response.participantName && (
-                <p className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                  {response.participantName}
-                </p>
+                <p className="mb-1 text-xs text-slate-600 dark:text-slate-400">{response.participantName}</p>
               )}
               <p
                 className={`${isPresentation ? 'text-base' : 'text-sm'} break-words font-medium text-slate-700 dark:text-slate-200`}
